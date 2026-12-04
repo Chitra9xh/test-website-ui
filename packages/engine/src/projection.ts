@@ -15,7 +15,7 @@ export interface ProjectionConfig {
 }
 
 export const DEFAULT_PROJECTION: ProjectionConfig = {
-  focalLength: 900,
+  focalLength: 1500,
   pitch: 22,
   camera: [0, 420, 700],
   cx: 0,

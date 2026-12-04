@@ -17,7 +17,7 @@ export interface PathConfig {
 
 export const DEFAULT_PATH: PathConfig = {
   segmentLength: 1400,
-  straightAngle: 18,
+  straightAngle: 0,
   arcRadius: 900,
   arcSweep: 70,
   shrink: 0.85,

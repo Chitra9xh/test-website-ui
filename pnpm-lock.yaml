@@ -21,6 +21,8 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(vite@8.4.1)
 
+  apps/demo: {}
+
   packages/engine:
     devDependencies:
       typescript:
