@@ -1,0 +1,253 @@
+import { DEFAULT_PATH, pathAt, type PathConfig } from "./path";
+import { DEFAULT_PROJECTION, project, type ProjectionConfig } from "./projection";
+import { rectToQuad, toMatrix3d, type Quad } from "./homography";
+import { createRibbon } from "./ribbon";
+import { createScroll } from "./scroll";
+import { createLoop } from "./loop";
+import { createTierController, type Tier } from "./tier";
+
+export { pathAt, pathLength, DEFAULT_PATH } from "./path";
+export type { PathConfig, PathSample, Vec3 } from "./path";
+export { project, DEFAULT_PROJECTION } from "./projection";
+export type { ProjectionConfig, Projected } from "./projection";
+export { homography, rectToQuad, applyHomography, toMatrix3d } from "./homography";
+export type { Mat3, Pt, Quad } from "./homography";
+export type { Tier } from "./tier";
+
+/** Hard cap on items rendered per frame. */
+const MAX_ACTIVE = 12;
+
+export interface BeltItem {
+  id: string;
+  el: HTMLElement;
+  /** Element size in CSS px (the rect the homography starts from). Default 260 x 160. */
+  w?: number;
+  h?: number;
+  /** Sideways offset in belt widths (-0.5..0.5). Default 0. */
+  lateral?: number;
+  /** Length along the belt in world units at scale 1. Default 150. */
+  length?: number;
+}
+
+export interface BeltConfig {
+  items: BeltItem[];
+  path?: Partial<PathConfig>;
+  projection?: Partial<ProjectionConfig>;
+  /** Scroll distance in viewport heights. Default 6. */
+  scrollScreens?: number;
+  /** Lerp time constant in ms. Default 90. */
+  smoothing?: number;
+  /** Belt distance between neighbouring items, in path units 0..1. Default 0.075. */
+  spacing?: number;
+  /** Path position where the active item sits. Default 0.45. */
+  focus?: number;
+  /** Item width as a fraction of belt width. Default 0.7. */
+  itemWidth?: number;
+  /** Vanishing/origin point as fractions of stage [x, y]. Default [0.5, 0.8]. */
+  center?: [number, number];
+  /** Ribbon polyline samples. Default 48. */
+  ribbonSamples?: number;
+  tier?: Tier;
+  debug?: boolean;
+}
+
+export interface BeltAnchor {
+  x: number;
+  y: number;
+  depth: number;
+  visible: boolean;
+}
+
+export interface BeltFrame {
+  progress: number;
+  activeId: string | null;
+  tier: Tier;
+  /** Item id -> screen-space position from the projection. The object is reused every frame. */
+  anchors: Record<string, BeltAnchor>;
+}
+
+export interface BeltHandle {
+  subscribe(cb: (frame: BeltFrame) => void): () => void;
+  scrollToItem(id: string): void;
+  setTier(tier: Tier): void;
+  /** Additive helper: draw the centerline and sample points. */
+  setDebug(on: boolean): void;
+  destroy(): void;
+}
+
+export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
+  const items = config.items;
+  const n = items.length;
+  const pathCfg: PathConfig = { ...DEFAULT_PATH, ...config.path };
+  const projBase: ProjectionConfig = { ...DEFAULT_PROJECTION, ...config.projection };
+  const proj: ProjectionConfig = { ...projBase };
+  const spacing = config.spacing ?? 0.075;
+  const focus = config.focus ?? 0.45;
+  const itemWidth = config.itemWidth ?? 0.7;
+  const center = config.center ?? [0.5, 0.8];
+  const span = Math.max(1, n - 1) * spacing;
+
+  // DOM: sticky stage + tall spacer (native scroll only)
+  const stage = document.createElement("div");
+  stage.className = "belt-stage";
+  stage.style.cssText = "position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden";
+  const spacer = document.createElement("div");
+  spacer.className = "belt-spacer";
+  spacer.setAttribute("aria-hidden", "true");
+  spacer.style.height = `${(config.scrollScreens ?? 6) * 100}vh`;
+
+  const ribbon = createRibbon(config.ribbonSamples ?? 48);
+  ribbon.setDebug(!!config.debug);
+  stage.append(ribbon.svg);
+
+  const state = items.map((it) => {
+    const w = it.w ?? 260;
+    const h = it.h ?? 160;
+    const s = it.el.style;
+    s.position = "absolute";
+    s.left = "0";
+    s.top = "0";
+    s.width = `${w}px`;
+    s.height = `${h}px`;
+    s.transformOrigin = "0 0";
+    s.willChange = "transform";
+    s.visibility = "hidden";
+    stage.append(it.el);
+    return { w, h, shown: false };
+  });
+  root.append(stage, spacer);
+
+  const tier = createTierController(config.tier);
+  const scroll = createScroll(root, stage, config.smoothing ?? 90);
+  const loop = createLoop();
+  const subs = new Set<(f: BeltFrame) => void>();
+  const anchors: Record<string, BeltAnchor> = {};
+  for (const it of items) anchors[it.id] = { x: 0, y: 0, depth: 0, visible: false };
+  const frame: BeltFrame = { progress: 0, activeId: null, tier: tier.get(), anchors };
+
+  let W = 0;
+  let H = 0;
+  let viewDirty = true;
+  const markView = () => {
+    viewDirty = true;
+  };
+  window.addEventListener("resize", markView);
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(markView) : null;
+  ro?.observe(stage);
+
+  const sigmaOf = (i: number, progress: number) => focus - i * spacing + progress * span;
+  const cand: number[] = [];
+
+  const render = (progress: number) => {
+    if (viewDirty) {
+      viewDirty = false;
+      W = stage.clientWidth;
+      H = stage.clientHeight;
+      proj.cx = W * center[0];
+      proj.cy = H * center[1];
+      proj.focalLength = projBase.focalLength * Math.min(1, W / 1100);
+    }
+    ribbon.update(pathCfg, proj);
+
+    // choose at most MAX_ACTIVE items inside the visible window
+    cand.length = 0;
+    for (let i = 0; i < n; i++) {
+      const s = sigmaOf(i, progress);
+      if (s >= -0.02 && s <= 1) cand.push(i);
+    }
+    if (cand.length > MAX_ACTIVE) {
+      cand.sort((a, b) => Math.abs(sigmaOf(a, progress) - focus) - Math.abs(sigmaOf(b, progress) - focus));
+      cand.length = MAX_ACTIVE;
+    }
+
+    let best = Infinity;
+    let activeId: string | null = null;
+    const live = new Set<number>(cand);
+    for (let i = 0; i < n; i++) {
+      const it = items[i]!;
+      const st = state[i]!;
+      const a = anchors[it.id]!;
+      let ok = false;
+      if (live.has(i)) {
+        const sg = sigmaOf(i, progress);
+        const q = pathAt(sg, pathCfg);
+        const hw = (q.width * itemWidth) / 2;
+        const hl = ((it.length ?? 150) * q.scale) / 2;
+        const off = (it.lateral ?? 0) * q.width;
+        const cx = q.p[0] + q.right[0] * off;
+        const cy = q.p[1] + q.right[1] * off;
+        const cz = q.p[2] + q.right[2] * off;
+        const corner = (la: number, lr: number) =>
+          project(
+            [cx + q.tangent[0] * la + q.right[0] * lr, cy + q.tangent[1] * la + q.right[1] * lr, cz + q.tangent[2] * la + q.right[2] * lr],
+            proj,
+          );
+        const tl = corner(hl, -hw);
+        const tr = corner(hl, hw);
+        const br = corner(-hl, hw);
+        const bl = corner(-hl, -hw);
+        const mid = project([cx, cy, cz], proj);
+        if (tl && tr && br && bl && mid) {
+          const quad: Quad = [[tl.x, tl.y], [tr.x, tr.y], [br.x, br.y], [bl.x, bl.y]];
+          try {
+            it.el.style.transform = toMatrix3d(rectToQuad(st.w, st.h, quad));
+            ok = true;
+            a.x = mid.x;
+            a.y = mid.y;
+            a.depth = mid.depth;
+            const d = Math.abs(sg - focus);
+            if (d < best) {
+              best = d;
+              activeId = it.id;
+            }
+          } catch {
+            ok = false;
+          }
+        }
+      }
+      a.visible = ok;
+      if (ok !== st.shown) {
+        st.shown = ok;
+        it.el.style.visibility = ok ? "visible" : "hidden";
+      }
+    }
+
+    frame.progress = progress;
+    frame.activeId = activeId;
+    frame.tier = tier.get();
+    subs.forEach((cb) => cb(frame));
+  };
+
+  loop.add((_now, dt) => render(scroll.update(dt)));
+  loop.observe(root);
+  render(scroll.snap());
+  loop.start();
+
+  return {
+    subscribe(cb) {
+      subs.add(cb);
+      return () => subs.delete(cb);
+    },
+    scrollToItem(id) {
+      const i = items.findIndex((it) => it.id === id);
+      if (i < 0) return;
+      const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: scroll.scrollYFor((i * spacing) / span), behavior: reduce ? "auto" : "smooth" });
+    },
+    setTier(t) {
+      tier.set(t);
+    },
+    setDebug(on) {
+      ribbon.setDebug(on);
+    },
+    destroy() {
+      loop.destroy();
+      scroll.destroy();
+      ro?.disconnect();
+      window.removeEventListener("resize", markView);
+      subs.clear();
+      stage.remove();
+      spacer.remove();
+    },
+  };
+}
