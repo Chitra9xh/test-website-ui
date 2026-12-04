@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": { "@belt/engine": ["../../packages/engine/src/index.ts"] }
+  },
+  "include": ["src"]
+}
