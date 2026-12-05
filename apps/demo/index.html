@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <a class="skip-link" href="#belt-root">Skip to content</a>
     <header class="site-header">
       <a class="site-logo" href="#belt-root" aria-label="Belt, start of page"><span class="site-logo-mark" aria-hidden="true"></span>Belt</a>
       <div class="site-menu">
@@ -26,7 +27,7 @@
       <span id="hud" aria-live="off">progress 0.00</span>
       <button id="debug" type="button" aria-pressed="false">Debug</button>
     </div>
-    <main id="belt-root"></main>
+    <main id="belt-root" tabindex="-1"></main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

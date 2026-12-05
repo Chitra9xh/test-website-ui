@@ -202,7 +202,13 @@ export function createNav(layout: BeltLayout, opts: NavOptions = {}): NavLayer {
         }
       }
     },
-    attach(belt, _root) {
+    attach(belt, root) {
+      const ids = new Set(layout.entries.map((e) => e.id));
+      let active: string | null = null;
+      const unsub = belt.subscribe((f) => {
+        active = f.activeId;
+      });
+
       const select = (i: number) => {
         const s = sections[i];
         if (!s) return;
@@ -213,12 +219,69 @@ export function createNav(layout: BeltLayout, opts: NavOptions = {}): NavLayer {
           /* sandboxed or file: pages may refuse; the scroll already happened */
         }
       };
+      const indexOf = (e: Event) => buttons.indexOf((e.target as Element).closest("button") as HTMLButtonElement);
       const onClick = (e: Event) => {
-        const i = buttons.indexOf((e.target as Element).closest("button") as HTMLButtonElement);
+        const i = indexOf(e);
         if (i >= 0) select(i);
       };
+
+      // Arrow keys move focus along the rail; Enter and Space are the button's own click.
+      const onKey = (e: KeyboardEvent) => {
+        const i = indexOf(e);
+        if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+        let j = -1;
+        if (e.key === "ArrowDown" || e.key === "ArrowRight") j = (i + 1) % count;
+        else if (e.key === "ArrowUp" || e.key === "ArrowLeft") j = (i - 1 + count) % count;
+        else if (e.key === "Home") j = 0;
+        else if (e.key === "End") j = count - 1;
+        if (j < 0) return;
+        e.preventDefault();
+        buttons[j]?.focus();
+      };
+
+      // Deep links: #section-id or #panel-id, on load and whenever the hash changes.
+      const hashId = () => {
+        try {
+          return decodeURIComponent(location.hash.slice(1));
+        } catch {
+          return "";
+        }
+      };
+      const goHash = (instant: boolean) => {
+        const id = hashId();
+        if (ids.has(id)) belt.scrollToItem(id, { instant });
+      };
+      const onHash = () => goHash(false);
+      const onLoad = () => goHash(true);
+
+      // Focusing anything inside a panel (its link) brings that panel to the focus point.
+      const onFocusIn = (e: FocusEvent) => {
+        const panel = (e.target as Element).closest?.("[data-panel]") as HTMLElement | null;
+        if (!panel) return;
+        const stage = panel.closest(".belt-stage") as HTMLElement | null;
+        if (stage) {
+          // The browser may scroll the overflow:hidden stage to reveal a transformed child; undo it.
+          stage.scrollTop = 0;
+          stage.scrollLeft = 0;
+        }
+        const id = panel.dataset.panel;
+        if (id && id !== active) belt.scrollToItem(id);
+      };
+
       nav.addEventListener("click", onClick);
-      return () => nav.removeEventListener("click", onClick);
+      nav.addEventListener("keydown", onKey);
+      window.addEventListener("hashchange", onHash);
+      root.addEventListener("focusin", onFocusIn);
+      goHash(true);
+      if (document.readyState !== "complete") window.addEventListener("load", onLoad, { once: true });
+      return () => {
+        unsub();
+        nav.removeEventListener("click", onClick);
+        nav.removeEventListener("keydown", onKey);
+        window.removeEventListener("hashchange", onHash);
+        window.removeEventListener("load", onLoad);
+        root.removeEventListener("focusin", onFocusIn);
+      };
     },
   };
   return layer;

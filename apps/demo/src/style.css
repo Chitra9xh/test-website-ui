@@ -1,5 +1,8 @@
 html { background: #0b1020; color: #e8ecff; font: 16px/1.4 system-ui, sans-serif; }
 body { margin: 0; }
+.skip-link { position: fixed; z-index: 20; top: 8px; left: 8px; padding: 8px 14px; border-radius: 6px; background: #fff; color: #0b1020; font-weight: 700; transform: translateY(-200%); }
+.skip-link:focus { transform: none; }
+#belt-root:focus { outline: none; }
 .site-header { position: fixed; z-index: 10; top: 0; left: 0; right: 0; display: flex; gap: 12px; align-items: center; padding: 10px 16px; }
 .site-spacer { flex: 1; }
 .site-logo { display: inline-flex; align-items: center; gap: 8px; color: inherit; font-weight: 800; letter-spacing: 0.04em; text-decoration: none; }
