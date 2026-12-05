@@ -28,6 +28,10 @@ export { createNav, sectionIndexById, navDotY, stepSpring, connectorPath } from 
 export type { NavLayer, NavOptions, Spring } from "./nav";
 export { createGrid, gridPull, driftPoint } from "./grid";
 export type { GridOptions } from "./grid";
+export { createNodes, buildNodeGraph, NODE_REGION } from "./nodes";
+export type { NodesOptions, NodeGraph, GraphNode } from "./nodes";
+export { createDecor, iso, isoBox, arcPath, torusPath } from "./decor";
+export type { DecorOptions } from "./decor";
 
 /** Hard cap on items rendered per frame. */
 const MAX_ACTIVE = 12;
