@@ -8,12 +8,26 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <header class="bar">
-      <strong>Belt</strong>
+    <a class="skip-link" href="#belt-root">Skip to content</a>
+    <header class="site-header">
+      <a class="site-logo" href="#belt-root" aria-label="Belt, start of page"><span class="site-logo-mark" aria-hidden="true"></span>Belt</a>
+      <div class="site-menu">
+        <button id="editions-btn" class="site-btn" type="button" aria-expanded="false" aria-controls="editions-list">Editions</button>
+        <ul id="editions-list" class="site-menu-list" hidden>
+          <li><a href="#design">Sample edition one</a></li>
+          <li><a href="#build">Sample edition two</a></li>
+          <li><a href="#ship">Sample edition three</a></li>
+        </ul>
+      </div>
+      <span class="site-spacer"></span>
+      <button id="search-btn" class="site-btn" type="button">Search</button>
+      <a class="site-cta" href="#ship">Get started</a>
+    </header>
+    <div class="dev">
       <span id="hud" aria-live="off">progress 0.00</span>
       <button id="debug" type="button" aria-pressed="false">Debug</button>
-    </header>
-    <main id="belt-root"></main>
+    </div>
+    <main id="belt-root" tabindex="-1"></main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

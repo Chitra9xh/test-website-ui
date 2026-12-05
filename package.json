@@ -10,7 +10,8 @@
     "build": "pnpm -r build",
     "test": "pnpm --filter @belt/engine test",
     "typecheck": "pnpm -r typecheck",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "dev:react": "pnpm --filter @belt/demo-react dev"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

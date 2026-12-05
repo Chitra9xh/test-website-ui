@@ -1,9 +1,35 @@
 html { background: #0b1020; color: #e8ecff; font: 16px/1.4 system-ui, sans-serif; }
 body { margin: 0; }
-.bar { position: fixed; z-index: 10; top: 0; left: 0; right: 0; display: flex; gap: 16px; align-items: center; padding: 10px 16px; }
-.bar #hud { flex: 1; opacity: 0.7; font-variant-numeric: tabular-nums; }
-.bar button { font: inherit; color: inherit; background: #1d2548; border: 1px solid #3a4580; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-.bar button[aria-pressed="true"] { background: #3b82f6; border-color: #3b82f6; }
+.skip-link { position: fixed; z-index: 20; top: 8px; left: 8px; padding: 8px 14px; border-radius: 6px; background: #fff; color: #0b1020; font-weight: 700; transform: translateY(-200%); }
+.skip-link:focus { transform: none; }
+#belt-root:focus { outline: none; }
+.site-header { position: fixed; z-index: 10; top: 0; left: 0; right: 0; display: flex; gap: 12px; align-items: center; padding: 10px 16px; }
+.site-spacer { flex: 1; }
+.site-logo { display: inline-flex; align-items: center; gap: 8px; color: inherit; font-weight: 800; letter-spacing: 0.04em; text-decoration: none; }
+.site-logo-mark { width: 14px; height: 14px; border-radius: 4px; background: linear-gradient(135deg, #3b82f6, #a855f7); }
+.site-btn, .site-cta, .dev button { font: inherit; color: inherit; background: #1d2548; border: 1px solid #3a4580; border-radius: 6px; padding: 6px 12px; cursor: pointer; text-decoration: none; }
+.site-cta { background: #3b82f6; border-color: #3b82f6; font-weight: 600; }
+.site-menu { position: relative; }
+.site-menu-list { position: absolute; top: calc(100% + 6px); left: 0; margin: 0; padding: 6px; min-width: 190px; list-style: none; background: #101733; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; }
+.site-menu-list a { display: block; padding: 8px 10px; border-radius: 6px; color: inherit; text-decoration: none; }
+.dev { position: fixed; z-index: 10; left: 16px; bottom: 12px; display: flex; gap: 12px; align-items: center; font-size: 13px; }
+.dev #hud { opacity: 0.7; font-variant-numeric: tabular-nums; }
+.dev button[aria-pressed="true"] { background: #3b82f6; border-color: #3b82f6; }
+.site-header :focus-visible, .dev :focus-visible, .belt-nav-item:focus-visible, .belt-panel-link:focus-visible { outline: 2px solid #8fb8ff; outline-offset: 2px; }
+@media (hover: hover) {
+  .site-btn:hover, .dev button:hover { background: #28326a; }
+  .site-menu-list a:hover { background: #1d2548; }
+  .belt-nav-item:hover .belt-nav-label { color: #fff; }
+}
+
+/* Nav rail: structure and geometry are inline from nav.ts; only looks live here */
+.belt-nav-label { font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+.belt-nav-item[aria-current="true"] .belt-nav-label { opacity: 1; }
+@media (max-width: 600px) {
+  .belt-nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .belt-nav-item { padding-right: 6px !important; }
+  .site-btn:not(#search-btn) { display: none; }
+}
 /* Titles: color and the stacked text-shadow extrusion are set inline from the section color */
 .belt-title { margin: 0; display: grid; place-items: center; white-space: nowrap; font-size: 84px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; }
 
