@@ -1,4 +1,4 @@
-import { createBelt, createCallouts, createNav, createPanels, createRuler, createTint, layoutSections, type BeltFrame, type BeltHandle } from "@belt/engine";
+import { createBelt, createCallouts, createDecor, createGrid, createNav, createNodes, createPanels, createRuler, createTint, layoutSections, type BeltFrame, type BeltHandle } from "@belt/engine";
 import { SECTIONS } from "./content";
 
 export interface MountOptions {
@@ -18,7 +18,7 @@ export function mountBelt(root: HTMLElement, opts: MountOptions = {}): { belt: B
     billboard: {},
     fade: [0.62, 0.88],
     ribbonTint: createTint(layout),
-    layers: [nav, createRuler(layout), createCallouts(layout)],
+    layers: [createGrid(), createDecor(layout), createNodes(layout), nav, createRuler(layout), createCallouts(layout)],
     scrollScreens: 9,
     debug: !!opts.debug,
   });

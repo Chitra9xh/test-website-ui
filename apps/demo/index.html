@@ -26,6 +26,12 @@
     <div class="dev">
       <span id="hud" aria-live="off">progress 0.00</span>
       <button id="debug" type="button" aria-pressed="false">Debug</button>
+      <span class="dev-tiers" role="group" aria-label="Tier">
+        <button type="button" data-tier="high" aria-pressed="true">high</button>
+        <button type="button" data-tier="mid" aria-pressed="false">mid</button>
+        <button type="button" data-tier="low" aria-pressed="false">low</button>
+        <button type="button" data-tier="static" aria-pressed="false">static</button>
+      </span>
     </div>
     <main id="belt-root" tabindex="-1"></main>
     <script type="module" src="/src/main.ts"></script>

@@ -26,6 +26,12 @@ export { createCallouts } from "./callouts";
 export type { CalloutOptions } from "./callouts";
 export { createNav, sectionIndexById, navDotY, stepSpring, connectorPath } from "./nav";
 export type { NavLayer, NavOptions, Spring } from "./nav";
+export { createGrid, gridPull, driftPoint } from "./grid";
+export type { GridOptions } from "./grid";
+export { createNodes, buildNodeGraph, NODE_REGION } from "./nodes";
+export type { NodesOptions, NodeGraph, GraphNode } from "./nodes";
+export { createDecor, iso, isoBox, arcPath, torusPath } from "./decor";
+export type { DecorOptions } from "./decor";
 
 /** Hard cap on items rendered per frame. */
 const MAX_ACTIVE = 12;
@@ -101,6 +107,10 @@ export interface BeltContext {
   /** Live projection (focal length and origin already scaled for the stage). Do not mutate. */
   proj: ProjectionConfig;
   frame: BeltFrame;
+  /** Timestamp of this frame in ms (the rAF time), for layers that animate on their own. */
+  now: number;
+  /** Time since the previous frame in ms, clamped to 100. */
+  dt: number;
   /** Item id -> [x0,y0,x1,y1,x2,y2,x3,y3] screen corners (tl, tr, br, bl). Reused every frame; valid while frame.anchors[id].visible. */
   quads: Record<string, number[]>;
   /** Path position of a slot at the current progress. */
@@ -114,10 +124,20 @@ export interface BeltContext {
 /** Extra layer drawn on the stage from the shared projection (ruler, callouts). Not a belt item. */
 export interface BeltLayer {
   el: Element;
+  /** Paint below the ribbon (backgrounds). Wins over `above`. */
+  behind?: boolean;
   /** Paint above the belt items (default: below them, above the ribbon). */
   above?: boolean;
   update(ctx: BeltContext): void;
   destroy?(): void;
+}
+
+/** Per-frame cost of all layer update() calls, measured only while debug is on. */
+export interface BeltTiming {
+  frames: number;
+  lastMs: number;
+  avgMs: number;
+  maxMs: number;
 }
 
 export interface BeltHandle {
@@ -127,6 +147,9 @@ export interface BeltHandle {
   setTier(tier: Tier): void;
   /** Additive helper: draw the centerline and sample points. */
   setDebug(on: boolean): void;
+  /** Additive: layer update time per frame (measured while debug is on). */
+  getTiming(): BeltTiming;
+  resetTiming(): void;
   destroy(): void;
 }
 
@@ -157,9 +180,10 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
 
   const ribbon = createRibbon(config.ribbonSamples ?? 48, config.ribbonTint);
   ribbon.setDebug(!!config.debug);
-  stage.append(ribbon.svg);
   const layers = config.layers ?? [];
-  for (const l of layers) if (!l.above) stage.append(l.el);
+  for (const l of layers) if (l.behind) stage.append(l.el);
+  stage.append(ribbon.svg);
+  for (const l of layers) if (!l.above && !l.behind) stage.append(l.el);
 
   const state = items.map((it) => {
     const w = it.w ?? 260;
@@ -176,7 +200,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
     stage.append(it.el);
     return { w, h, shown: false, op: 1 };
   });
-  for (const l of layers) if (l.above) stage.append(l.el);
+  for (const l of layers) if (l.above && !l.behind) stage.append(l.el);
   root.append(stage, spacer);
 
   const tier = createTierController(config.tier);
@@ -195,11 +219,16 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
     path: pathCfg,
     proj,
     frame,
+    now: 0,
+    dt: 16,
     quads,
     sOf: (slot) => focus - slot * spacing + ctx.progress * span,
     slotOf: (s) => (focus - s + ctx.progress * span) / spacing,
     fade: (s) => (fade ? fadeAt(s, fade[0], fade[1]) : 1),
   };
+
+  let timingOn = !!config.debug;
+  const timing = { frames: 0, total: 0, last: 0, max: 0 };
 
   let W = 0;
   let H = 0;
@@ -214,7 +243,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
   const sigmaOf = (i: number, progress: number) => focus - slots[i]! * spacing + progress * span;
   const cand: number[] = [];
 
-  const render = (progress: number) => {
+  const render = (progress: number, now: number, dt: number) => {
     if (viewDirty) {
       viewDirty = false;
       W = stage.clientWidth;
@@ -325,13 +354,25 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
     ctx.progress = progress;
     ctx.W = W;
     ctx.H = H;
-    for (const l of layers) l.update(ctx);
+    ctx.now = now;
+    ctx.dt = dt;
+    if (timingOn) {
+      const t0 = performance.now();
+      for (const l of layers) l.update(ctx);
+      const d = performance.now() - t0;
+      timing.frames++;
+      timing.total += d;
+      timing.last = d;
+      if (d > timing.max) timing.max = d;
+    } else {
+      for (const l of layers) l.update(ctx);
+    }
     subs.forEach((cb) => cb(frame));
   };
 
-  loop.add((_now, dt) => render(scroll.update(dt)));
+  loop.add((now, dt) => render(scroll.update(dt), now, dt));
   loop.observe(root);
-  render(scroll.snap());
+  render(scroll.snap(), performance.now(), 16);
   loop.start();
 
   return {
@@ -350,6 +391,16 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
     },
     setDebug(on) {
       ribbon.setDebug(on);
+      timingOn = on;
+    },
+    getTiming() {
+      return { frames: timing.frames, lastMs: timing.last, avgMs: timing.frames ? timing.total / timing.frames : 0, maxMs: timing.max };
+    },
+    resetTiming() {
+      timing.frames = 0;
+      timing.total = 0;
+      timing.last = 0;
+      timing.max = 0;
     },
     destroy() {
       loop.destroy();
