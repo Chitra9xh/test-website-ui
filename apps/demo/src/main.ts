@@ -1,4 +1,4 @@
-import { createBelt, createPanels, createTint, layoutSections, type SectionConfig } from "@belt/engine";
+import { createBelt, createCallouts, createPanels, createRuler, createTint, layoutSections, type BeltHandle, type SectionConfig } from "@belt/engine";
 
 const root = document.getElementById("belt-root") as HTMLElement;
 const hud = document.getElementById("hud") as HTMLElement;
@@ -46,9 +46,13 @@ const belt = createBelt(root, {
   billboard: {},
   fade: [0.62, 0.88],
   ribbonTint: createTint(layout),
+  layers: [createRuler(layout), createCallouts(layout)],
   scrollScreens: 9,
   debug: debugOn,
 });
+
+// Test hook for the e2e specs (scrollToItem).
+(window as unknown as { belt?: BeltHandle }).belt = belt;
 
 let debug = debugOn;
 const syncDebug = () => {

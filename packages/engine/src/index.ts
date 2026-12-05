@@ -20,6 +20,10 @@ export type { SectionConfig, PanelConfig, LayoutOptions, LayoutEntry, BeltLayout
 export { createPanels, billboardWeight, fadeAt, posterGradient, posterDataUri, DEFAULT_BILLBOARD } from "./panels";
 export type { PanelsHandle, BillboardConfig } from "./panels";
 export type { RibbonTint } from "./ribbon";
+export { createRuler } from "./ruler";
+export type { RulerOptions } from "./ruler";
+export { createCallouts } from "./callouts";
+export type { CalloutOptions } from "./callouts";
 
 /** Hard cap on items rendered per frame. */
 const MAX_ACTIVE = 12;
@@ -62,6 +66,7 @@ export interface BeltConfig {
   fade?: [number, number];
   /** Belt color along the path (e.g. createTint(layout)). Omit for the default blue-violet gradient. */
   ribbonTint?: RibbonTint;
+  layers?: BeltLayer[];
   /** Vanishing/origin point as fractions of stage [x, y]. Default [0.5, 0.8]. */
   center?: [number, number];
   /** Ribbon polyline samples. Default 48. */
@@ -83,6 +88,34 @@ export interface BeltFrame {
   tier: Tier;
   /** Item id -> screen-space position from the projection. The object is reused every frame. */
   anchors: Record<string, BeltAnchor>;
+}
+
+export interface BeltContext {
+  progress: number;
+  /** Stage size in CSS px. */
+  W: number;
+  H: number;
+  path: PathConfig;
+  /** Live projection (focal length and origin already scaled for the stage). Do not mutate. */
+  proj: ProjectionConfig;
+  frame: BeltFrame;
+  /** Item id -> [x0,y0,x1,y1,x2,y2,x3,y3] screen corners (tl, tr, br, bl). Reused every frame; valid while frame.anchors[id].visible. */
+  quads: Record<string, number[]>;
+  /** Path position of a slot at the current progress. */
+  sOf(slot: number): number;
+  /** Slot at path position s at the current progress. */
+  slotOf(s: number): number;
+  /** Distance fade 0..1 at path position s (1 when no fade is configured). */
+  fade(s: number): number;
+}
+
+/** Extra layer drawn on the stage from the shared projection (ruler, callouts). Not a belt item. */
+export interface BeltLayer {
+  el: Element;
+  /** Paint above the belt items (default: below them, above the ribbon). */
+  above?: boolean;
+  update(ctx: BeltContext): void;
+  destroy?(): void;
 }
 
 export interface BeltHandle {
@@ -122,6 +155,8 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
   const ribbon = createRibbon(config.ribbonSamples ?? 48, config.ribbonTint);
   ribbon.setDebug(!!config.debug);
   stage.append(ribbon.svg);
+  const layers = config.layers ?? [];
+  for (const l of layers) if (!l.above) stage.append(l.el);
 
   const state = items.map((it) => {
     const w = it.w ?? 260;
@@ -138,6 +173,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
     stage.append(it.el);
     return { w, h, shown: false, op: 1 };
   });
+  for (const l of layers) if (l.above) stage.append(l.el);
   root.append(stage, spacer);
 
   const tier = createTierController(config.tier);
@@ -147,6 +183,20 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
   const anchors: Record<string, BeltAnchor> = {};
   for (const it of items) anchors[it.id] = { x: 0, y: 0, depth: 0, visible: false };
   const frame: BeltFrame = { progress: 0, activeId: null, tier: tier.get(), anchors };
+  const quads: Record<string, number[]> = {};
+  for (const it of items) quads[it.id] = [0, 0, 0, 0, 0, 0, 0, 0];
+  const ctx: BeltContext = {
+    progress: 0,
+    W: 0,
+    H: 0,
+    path: pathCfg,
+    proj,
+    frame,
+    quads,
+    sOf: (slot) => focus - slot * spacing + ctx.progress * span,
+    slotOf: (s) => (focus - s + ctx.progress * span) / spacing,
+    fade: (s) => (fade ? fadeAt(s, fade[0], fade[1]) : 1),
+  };
 
   let W = 0;
   let H = 0;
@@ -237,6 +287,15 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
               st.op = qo;
               it.el.style.opacity = String(qo);
             }
+            const qd = quads[it.id]!;
+            qd[0] = tl.x;
+            qd[1] = tl.y;
+            qd[2] = tr.x;
+            qd[3] = tr.y;
+            qd[4] = br.x;
+            qd[5] = br.y;
+            qd[6] = bl.x;
+            qd[7] = bl.y;
             a.x = mid.x;
             a.y = mid.y;
             a.depth = mid.depth;
@@ -260,6 +319,10 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
     frame.progress = progress;
     frame.activeId = activeId;
     frame.tier = tier.get();
+    ctx.progress = progress;
+    ctx.W = W;
+    ctx.H = H;
+    for (const l of layers) l.update(ctx);
     subs.forEach((cb) => cb(frame));
   };
 
@@ -288,6 +351,10 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
     destroy() {
       loop.destroy();
       scroll.destroy();
+      for (const l of layers) {
+        l.destroy?.();
+        l.el.remove();
+      }
       ro?.disconnect();
       window.removeEventListener("resize", markView);
       subs.clear();
