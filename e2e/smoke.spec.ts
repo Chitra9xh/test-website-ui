@@ -12,8 +12,8 @@ test("belt renders and moves on scroll", async ({ page }) => {
   // ribbon path is non-empty
   await expect(page.locator(".belt-ribbon path").first()).toHaveAttribute("d", /^M.+Z$/);
 
-  // first box has a matrix3d, and it changes after scrolling
-  const box = page.locator(".box").first();
+  // first panel has a matrix3d, and it changes after scrolling
+  const box = page.locator(".belt-panel").first();
   const read = () => box.evaluate((el) => (el as HTMLElement).style.transform);
   const before = await read();
   expect(before).toMatch(/^matrix3d\(/);

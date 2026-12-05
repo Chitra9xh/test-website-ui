@@ -1,10 +1,12 @@
-import { DEFAULT_PATH, pathAt, type PathConfig } from "./path";
+import { DEFAULT_PATH, pathAt, pathLength, type PathConfig } from "./path";
 import { DEFAULT_PROJECTION, project, type ProjectionConfig } from "./projection";
 import { rectToQuad, toMatrix3d, type Quad } from "./homography";
 import { createRibbon } from "./ribbon";
 import { createScroll } from "./scroll";
 import { createLoop } from "./loop";
 import { createTierController, type Tier } from "./tier";
+import { billboardWeight, DEFAULT_BILLBOARD, type BillboardConfig } from "./panels";
+import { DEFAULT_FOCUS, DEFAULT_SPACING } from "./sections";
 
 export { pathAt, pathLength, DEFAULT_PATH } from "./path";
 export type { PathConfig, PathSample, Vec3 } from "./path";
@@ -13,6 +15,10 @@ export type { ProjectionConfig, Projected } from "./projection";
 export { homography, rectToQuad, applyHomography, toMatrix3d } from "./homography";
 export type { Mat3, Pt, Quad } from "./homography";
 export type { Tier } from "./tier";
+export { layoutSections, pathPosition, parseColor, mixRgb, shadeRgb, rgbCss, DEFAULT_FOCUS, DEFAULT_SPACING } from "./sections";
+export type { SectionConfig, PanelConfig, LayoutOptions, LayoutEntry, BeltLayout, Rgb } from "./sections";
+export { createPanels, billboardWeight, posterGradient, posterDataUri, DEFAULT_BILLBOARD } from "./panels";
+export type { PanelsHandle, BillboardConfig } from "./panels";
 
 /** Hard cap on items rendered per frame. */
 const MAX_ACTIVE = 12;
@@ -27,6 +33,12 @@ export interface BeltItem {
   lateral?: number;
   /** Length along the belt in world units at scale 1. Default 150. */
   length?: number;
+  /** Position along the belt in spacing units; larger = nearer. Default: array index. Item sits at s = focus - slot*spacing + progress*span. */
+  slot?: number;
+  /** Width as a fraction of belt width. Default: config.itemWidth. */
+  widthFrac?: number;
+  /** Lift and tilt toward the camera near the focus (needs config.billboard). Default false. */
+  billboard?: boolean;
 }
 
 export interface BeltConfig {
@@ -43,6 +55,8 @@ export interface BeltConfig {
   focus?: number;
   /** Item width as a fraction of belt width. Default 0.7. */
   itemWidth?: number;
+  /** Billboard lift for items with billboard: true. Omit to keep every item flat on the belt. */
+  billboard?: Partial<BillboardConfig>;
   /** Vanishing/origin point as fractions of stage [x, y]. Default [0.5, 0.8]. */
   center?: [number, number];
   /** Ribbon polyline samples. Default 48. */
@@ -81,11 +95,14 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
   const pathCfg: PathConfig = { ...DEFAULT_PATH, ...config.path };
   const projBase: ProjectionConfig = { ...DEFAULT_PROJECTION, ...config.projection };
   const proj: ProjectionConfig = { ...projBase };
-  const spacing = config.spacing ?? 0.075;
-  const focus = config.focus ?? 0.45;
+  const spacing = config.spacing ?? DEFAULT_SPACING;
+  const focus = config.focus ?? DEFAULT_FOCUS;
   const itemWidth = config.itemWidth ?? 0.7;
   const center = config.center ?? [0.5, 0.8];
-  const span = Math.max(1, n - 1) * spacing;
+  const slots = items.map((it, i) => it.slot ?? i);
+  const span = Math.max(1, ...slots) * spacing;
+  const bb: BillboardConfig | null = config.billboard ? { ...DEFAULT_BILLBOARD, ...config.billboard } : null;
+  const straightEnd = pathCfg.segmentLength / pathLength(pathCfg);
 
   // DOM: sticky stage + tall spacer (native scroll only)
   const stage = document.createElement("div");
@@ -135,7 +152,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(markView) : null;
   ro?.observe(stage);
 
-  const sigmaOf = (i: number, progress: number) => focus - i * spacing + progress * span;
+  const sigmaOf = (i: number, progress: number) => focus - slots[i]! * spacing + progress * span;
   const cand: number[] = [];
 
   const render = (progress: number) => {
@@ -171,17 +188,33 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
       if (live.has(i)) {
         const sg = sigmaOf(i, progress);
         const q = pathAt(sg, pathCfg);
-        const hw = (q.width * itemWidth) / 2;
+        const hw = (q.width * (it.widthFrac ?? itemWidth)) / 2;
         const hl = ((it.length ?? 150) * q.scale) / 2;
         const off = (it.lateral ?? 0) * q.width;
-        const cx = q.p[0] + q.right[0] * off;
-        const cy = q.p[1] + q.right[1] * off;
-        const cz = q.p[2] + q.right[2] * off;
+        let cx = q.p[0] + q.right[0] * off;
+        let cy = q.p[1] + q.right[1] * off;
+        let cz = q.p[2] + q.right[2] * off;
+        let tx = q.tangent[0];
+        let ty = q.tangent[1];
+        let tz = q.tangent[2];
+        // Billboard: weight peaks at the focus on the straight section. Rotate the panel about
+        // the across-belt axis toward the camera, and lift/pull it off the belt.
+        const bw = bb && it.billboard ? billboardWeight(sg, focus, bb.reach, straightEnd) : 0;
+        if (bw > 0 && bb) {
+          const th = (bw * bb.tilt * Math.PI) / 180;
+          const ct = Math.cos(th);
+          const st = Math.sin(th);
+          tx = q.tangent[0] * ct + q.normal[0] * st;
+          ty = q.tangent[1] * ct + q.normal[1] * st;
+          tz = q.tangent[2] * ct + q.normal[2] * st;
+          const lift = bw * bb.lift;
+          const pull = bw * bb.pull;
+          cx += q.normal[0] * lift - q.tangent[0] * pull;
+          cy += q.normal[1] * lift - q.tangent[1] * pull;
+          cz += q.normal[2] * lift - q.tangent[2] * pull;
+        }
         const corner = (la: number, lr: number) =>
-          project(
-            [cx + q.tangent[0] * la + q.right[0] * lr, cy + q.tangent[1] * la + q.right[1] * lr, cz + q.tangent[2] * la + q.right[2] * lr],
-            proj,
-          );
+          project([cx + tx * la + q.right[0] * lr, cy + ty * la + q.right[1] * lr, cz + tz * la + q.right[2] * lr], proj);
         const tl = corner(hl, -hw);
         const tr = corner(hl, hw);
         const br = corner(-hl, hw);
@@ -232,7 +265,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
       const i = items.findIndex((it) => it.id === id);
       if (i < 0) return;
       const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.scrollTo({ top: scroll.scrollYFor((i * spacing) / span), behavior: reduce ? "auto" : "smooth" });
+      window.scrollTo({ top: scroll.scrollYFor((slots[i]! * spacing) / span), behavior: reduce ? "auto" : "smooth" });
     },
     setTier(t) {
       tier.set(t);

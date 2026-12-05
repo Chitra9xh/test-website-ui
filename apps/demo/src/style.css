@@ -4,4 +4,18 @@ body { margin: 0; }
 .bar #hud { flex: 1; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .bar button { font: inherit; color: inherit; background: #1d2548; border: 1px solid #3a4580; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 .bar button[aria-pressed="true"] { background: #3b82f6; border-color: #3b82f6; }
-.box { display: grid; place-items: center; border-radius: 10px; font-size: 28px; font-weight: 700; color: #fff; user-select: none; }
+/* Titles: extruded look is added from the engine in batch 2b */
+.belt-title { margin: 0; display: grid; place-items: center; white-space: nowrap; font-size: 84px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; }
+
+/* Panels: real DOM text, selectable; links stay focusable */
+.belt-panel { box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; overflow: hidden; border-radius: 12px; background: #101733; border: 1px solid rgba(255, 255, 255, 0.2); font-size: 13px; line-height: 1.3; }
+.belt-panel-media { position: relative; flex: none; height: 54px; border-radius: 8px; overflow: hidden; }
+.belt-panel-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.belt-panel-badge { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.45); font-size: 10px; font-weight: 700; letter-spacing: 0.08em; }
+.belt-panel-sheen { position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent); opacity: 0; }
+.belt-panel[data-playing="true"] .belt-panel-sheen { opacity: 1; animation: belt-sheen 1.6s linear infinite; }
+@keyframes belt-sheen { from { transform: translateX(0); } to { transform: translateX(350%); } }
+.belt-panel-title { margin: 0; font-size: 15px; }
+.belt-panel-text { margin: 0; max-height: 2.6em; overflow: hidden; opacity: 0.8; }
+.belt-panel-link { margin-top: auto; color: #8fb8ff; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .belt-panel[data-playing="true"] .belt-panel-sheen { animation: none; } }
