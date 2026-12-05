@@ -1,4 +1,4 @@
-import { createBelt, createPanels, layoutSections, type SectionConfig } from "@belt/engine";
+import { createBelt, createPanels, createTint, layoutSections, type SectionConfig } from "@belt/engine";
 
 const root = document.getElementById("belt-root") as HTMLElement;
 const hud = document.getElementById("hud") as HTMLElement;
@@ -41,7 +41,14 @@ const layout = layoutSections(SECTIONS);
 const panels = createPanels(layout);
 const debugOn = new URLSearchParams(location.search).has("debug");
 
-const belt = createBelt(root, { items: panels.items, billboard: {}, scrollScreens: 9, debug: debugOn });
+const belt = createBelt(root, {
+  items: panels.items,
+  billboard: {},
+  fade: [0.62, 0.88],
+  ribbonTint: createTint(layout),
+  scrollScreens: 9,
+  debug: debugOn,
+});
 
 let debug = debugOn;
 const syncDebug = () => {

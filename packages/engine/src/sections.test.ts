@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PATH, pathLength } from "./path";
-import { billboardWeight } from "./panels";
-import { DEFAULT_FOCUS, DEFAULT_SPACING, layoutSections, pathPosition, type SectionConfig } from "./sections";
+import { billboardWeight, fadeAt } from "./panels";
+import { createSectionColors, createTint, DEFAULT_FOCUS, DEFAULT_SPACING, layoutSections, mixRgb, parseColor, pathPosition, rgbCss, type SectionConfig } from "./sections";
 
 const panel = (id: string) => ({ id, title: id, text: "t", link: { label: "l", href: "#" }, media: "poster" as const });
 const sections: SectionConfig[] = [
@@ -60,5 +60,47 @@ describe("billboardWeight", () => {
       expect(w).toBeGreaterThanOrEqual(0);
       expect(w).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe("section color blend", () => {
+  const layout = layoutSections(sections);
+  const colorAt = createSectionColors(layout, 1.5);
+  const [a, b, c] = sections.map((x) => parseColor(x.color)) as [ReturnType<typeof parseColor>, ReturnType<typeof parseColor>, ReturnType<typeof parseColor>];
+  const seamAB = (layout.ranges[0]!.end + layout.ranges[1]!.start) / 2;
+
+  it("keeps a pure section color well away from the seams", () => {
+    expect(colorAt(layout.ranges[0]!.start)).toEqual(a);
+    expect(colorAt(-5)).toEqual(a);
+    expect(colorAt(layout.maxSlot + 5)).toEqual(c);
+    expect(colorAt((layout.ranges[1]!.start + layout.ranges[1]!.end) / 2)).toEqual(b);
+  });
+
+  it("is exactly 50/50 at the seam and continuous across it", () => {
+    const mid = mixRgb(a, b, 0.5);
+    const left = colorAt(seamAB - 1e-6);
+    const right = colorAt(seamAB + 1e-6);
+    for (let k = 0; k < 3; k++) {
+      expect(left[k]).toBeCloseTo(mid[k]!, 2);
+      expect(right[k]).toBeCloseTo(mid[k]!, 2);
+    }
+  });
+
+  it("createTint follows the content: the focused slot has that section's color", () => {
+    const tint = createTint(layout);
+    expect(tint(DEFAULT_FOCUS, 0)).toBe(rgbCss(a));
+    expect(tint(DEFAULT_FOCUS, 1)).toBe(rgbCss(c));
+  });
+});
+
+describe("fadeAt", () => {
+  it("is 1 mid-belt, 0 at the far end, and ramps in at the near end", () => {
+    expect(fadeAt(0.3, 0.62, 0.88)).toBe(1);
+    expect(fadeAt(0.88, 0.62, 0.88)).toBe(0);
+    expect(fadeAt(0.95, 0.62, 0.88)).toBe(0);
+    expect(fadeAt(-0.02, 0.62, 0.88)).toBe(0);
+    const mid = fadeAt(0.75, 0.62, 0.88);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
   });
 });

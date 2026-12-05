@@ -1,5 +1,5 @@
 import type { BeltFrame, BeltItem } from "./index";
-import { parseColor, rgbCss, shadeRgb, type BeltLayout, type PanelConfig, type SectionConfig } from "./sections";
+import { parseColor, rgbCss, shadeRgb, smoothstep, type BeltLayout, type PanelConfig, type SectionConfig } from "./sections";
 
 /** DOM sizes in CSS px and belt lengths in world units. Placement itself comes from the shared projection. */
 const PANEL_W = 300;
@@ -23,8 +23,6 @@ export interface BillboardConfig {
 
 export const DEFAULT_BILLBOARD: BillboardConfig = { lift: 100, pull: 40, tilt: 66, reach: 0.2 };
 
-const smooth = (t: number) => t * t * (3 - 2 * t);
-
 /**
  * Billboard weight 0..1 for path position s: 1 at the focus, easing to 0 at `reach`,
  * and forced to 0 after the straight section ends so the arc is never lifted.
@@ -32,10 +30,20 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 export function billboardWeight(s: number, focus: number, reach: number, straightEnd: number): number {
   const d = Math.abs(s - focus) / reach;
   if (d >= 1) return 0;
-  const bell = smooth(1 - d);
+  const bell = smoothstep(1 - d);
   const fadeStart = straightEnd - 0.1;
-  const mask = s >= straightEnd ? 0 : s <= fadeStart ? 1 : 1 - smooth((s - fadeStart) / 0.1);
+  const mask = s >= straightEnd ? 0 : s <= fadeStart ? 1 : 1 - smoothstep((s - fadeStart) / 0.1);
   return bell * mask;
+}
+
+/**
+ * Distance fade 0..1: 1 up to `start`, easing to 0 at `end` (far end of the belt),
+ * plus a short ramp where items enter at the near end.
+ */
+export function fadeAt(s: number, start: number, end: number): number {
+  const far = s <= start ? 1 : s >= end ? 0 : 1 - smoothstep((s - start) / (end - start));
+  const near = s >= 0.03 ? 1 : s <= -0.02 ? 0 : (s + 0.02) / 0.05;
+  return far * near;
 }
 
 /** Generated gradient poster as a CSS background (no real assets). */
@@ -73,9 +81,19 @@ interface VideoView {
   playing: boolean;
 }
 
+/** Static stacked text-shadow that fakes an extruded block letter. Set once, never animated. */
+function extrudeShadow(color: string): string {
+  const c = parseColor(color);
+  const layers: string[] = [];
+  for (let i = 1; i <= 8; i++) layers.push(`${i * 0.5}px ${i}px 0 ${rgbCss(shadeRgb(c, -0.2 - i * 0.05))}`);
+  return layers.join(",");
+}
+
 function createTitleEl(section: SectionConfig): HTMLElement {
   const el = node("h2", "belt-title", section.title);
   el.dataset.section = section.id;
+  el.style.color = rgbCss(shadeRgb(parseColor(section.color), 0.55));
+  el.style.textShadow = extrudeShadow(section.color);
   return el;
 }
 

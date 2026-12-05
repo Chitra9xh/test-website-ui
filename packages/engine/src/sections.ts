@@ -92,6 +92,11 @@ export function pathPosition(
 
 // ---- color helpers (shared by panels, titles and the ribbon blend) ----
 
+export const smoothstep = (t: number): number => {
+  const c = t < 0 ? 0 : t > 1 ? 1 : t;
+  return c * c * (3 - 2 * c);
+};
+
 export type Rgb = [number, number, number];
 
 export function parseColor(hex: string): Rgb {
@@ -113,4 +118,44 @@ export function shadeRgb(c: Rgb, f: number): Rgb {
 
 export function rgbCss(c: Rgb): string {
   return `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+}
+
+/**
+ * Section color for a slot. Each section keeps its own color; within `blend` slots of the
+ * seam between two sections the colors cross-fade (exactly 50/50 at the seam).
+ */
+export function createSectionColors(layout: BeltLayout, blend = 1.5): (slot: number) => Rgb {
+  const cols = layout.sections.map((s) => parseColor(s.color));
+  const bounds: number[] = [];
+  for (let i = 0; i < layout.ranges.length - 1; i++) {
+    bounds.push((layout.ranges[i]!.end + layout.ranges[i + 1]!.start) / 2);
+  }
+  const fallback: Rgb = [59, 130, 246];
+  return (slot) => {
+    if (cols.length === 0) return fallback;
+    let i = 0;
+    while (i < bounds.length && slot >= bounds[i]!) i++;
+    let c = cols[i]!;
+    if (i < bounds.length) {
+      const d = bounds[i]! - slot;
+      if (d < blend) c = mixRgb(c, cols[i + 1]!, smoothstep(0.5 - d / (2 * blend)));
+    }
+    if (i > 0) {
+      const d = slot - bounds[i - 1]!;
+      if (d < blend) c = mixRgb(c, cols[i - 1]!, smoothstep(0.5 - d / (2 * blend)));
+    }
+    return c;
+  };
+}
+
+/** Ribbon tint callback for BeltConfig.ribbonTint: CSS color of the belt at path position s. */
+export function createTint(
+  layout: BeltLayout,
+  opts: { focus?: number; spacing?: number; blend?: number } = {},
+): (s: number, progress: number) => string {
+  const focus = opts.focus ?? DEFAULT_FOCUS;
+  const spacing = opts.spacing ?? DEFAULT_SPACING;
+  const span = Math.max(1, layout.maxSlot) * spacing;
+  const colorAt = createSectionColors(layout, opts.blend);
+  return (s, progress) => rgbCss(colorAt((focus - s + progress * span) / spacing));
 }

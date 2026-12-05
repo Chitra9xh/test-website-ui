@@ -1,11 +1,11 @@
 import { DEFAULT_PATH, pathAt, pathLength, type PathConfig } from "./path";
 import { DEFAULT_PROJECTION, project, type ProjectionConfig } from "./projection";
 import { rectToQuad, toMatrix3d, type Quad } from "./homography";
-import { createRibbon } from "./ribbon";
+import { createRibbon, type RibbonTint } from "./ribbon";
 import { createScroll } from "./scroll";
 import { createLoop } from "./loop";
 import { createTierController, type Tier } from "./tier";
-import { billboardWeight, DEFAULT_BILLBOARD, type BillboardConfig } from "./panels";
+import { billboardWeight, DEFAULT_BILLBOARD, fadeAt, type BillboardConfig } from "./panels";
 import { DEFAULT_FOCUS, DEFAULT_SPACING } from "./sections";
 
 export { pathAt, pathLength, DEFAULT_PATH } from "./path";
@@ -15,10 +15,11 @@ export type { ProjectionConfig, Projected } from "./projection";
 export { homography, rectToQuad, applyHomography, toMatrix3d } from "./homography";
 export type { Mat3, Pt, Quad } from "./homography";
 export type { Tier } from "./tier";
-export { layoutSections, pathPosition, parseColor, mixRgb, shadeRgb, rgbCss, DEFAULT_FOCUS, DEFAULT_SPACING } from "./sections";
+export { layoutSections, pathPosition, createSectionColors, createTint, parseColor, mixRgb, shadeRgb, rgbCss, smoothstep, DEFAULT_FOCUS, DEFAULT_SPACING } from "./sections";
 export type { SectionConfig, PanelConfig, LayoutOptions, LayoutEntry, BeltLayout, Rgb } from "./sections";
-export { createPanels, billboardWeight, posterGradient, posterDataUri, DEFAULT_BILLBOARD } from "./panels";
+export { createPanels, billboardWeight, fadeAt, posterGradient, posterDataUri, DEFAULT_BILLBOARD } from "./panels";
 export type { PanelsHandle, BillboardConfig } from "./panels";
+export type { RibbonTint } from "./ribbon";
 
 /** Hard cap on items rendered per frame. */
 const MAX_ACTIVE = 12;
@@ -57,6 +58,10 @@ export interface BeltConfig {
   itemWidth?: number;
   /** Billboard lift for items with billboard: true. Omit to keep every item flat on the belt. */
   billboard?: Partial<BillboardConfig>;
+  /** Distance fade [start, end] in path units: opacity 1 up to start, 0 at end. Omit for no fade. */
+  fade?: [number, number];
+  /** Belt color along the path (e.g. createTint(layout)). Omit for the default blue-violet gradient. */
+  ribbonTint?: RibbonTint;
   /** Vanishing/origin point as fractions of stage [x, y]. Default [0.5, 0.8]. */
   center?: [number, number];
   /** Ribbon polyline samples. Default 48. */
@@ -102,6 +107,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
   const slots = items.map((it, i) => it.slot ?? i);
   const span = Math.max(1, ...slots) * spacing;
   const bb: BillboardConfig | null = config.billboard ? { ...DEFAULT_BILLBOARD, ...config.billboard } : null;
+  const fade = config.fade;
   const straightEnd = pathCfg.segmentLength / pathLength(pathCfg);
 
   // DOM: sticky stage + tall spacer (native scroll only)
@@ -113,7 +119,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
   spacer.setAttribute("aria-hidden", "true");
   spacer.style.height = `${(config.scrollScreens ?? 6) * 100}vh`;
 
-  const ribbon = createRibbon(config.ribbonSamples ?? 48);
+  const ribbon = createRibbon(config.ribbonSamples ?? 48, config.ribbonTint);
   ribbon.setDebug(!!config.debug);
   stage.append(ribbon.svg);
 
@@ -130,7 +136,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
     s.willChange = "transform";
     s.visibility = "hidden";
     stage.append(it.el);
-    return { w, h, shown: false };
+    return { w, h, shown: false, op: 1 };
   });
   root.append(stage, spacer);
 
@@ -164,7 +170,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
       proj.cy = H * center[1];
       proj.focalLength = projBase.focalLength * Math.min(1, W / 1100);
     }
-    ribbon.update(pathCfg, proj);
+    ribbon.update(pathCfg, proj, progress);
 
     // choose at most MAX_ACTIVE items inside the visible window
     cand.length = 0;
@@ -187,6 +193,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
       let ok = false;
       if (live.has(i)) {
         const sg = sigmaOf(i, progress);
+        const op = fade ? fadeAt(sg, fade[0], fade[1]) : 1;
         const q = pathAt(sg, pathCfg);
         const hw = (q.width * (it.widthFrac ?? itemWidth)) / 2;
         const hl = ((it.length ?? 150) * q.scale) / 2;
@@ -220,11 +227,16 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
         const br = corner(-hl, hw);
         const bl = corner(-hl, -hw);
         const mid = project([cx, cy, cz], proj);
-        if (tl && tr && br && bl && mid) {
+        if (op > 0 && tl && tr && br && bl && mid) {
           const quad: Quad = [[tl.x, tl.y], [tr.x, tr.y], [br.x, br.y], [bl.x, bl.y]];
           try {
             it.el.style.transform = toMatrix3d(rectToQuad(st.w, st.h, quad));
             ok = true;
+            const qo = Math.round(op * 50) / 50;
+            if (qo !== st.op) {
+              st.op = qo;
+              it.el.style.opacity = String(qo);
+            }
             a.x = mid.x;
             a.y = mid.y;
             a.depth = mid.depth;
