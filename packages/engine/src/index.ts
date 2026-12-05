@@ -24,6 +24,8 @@ export { createRuler } from "./ruler";
 export type { RulerOptions } from "./ruler";
 export { createCallouts } from "./callouts";
 export type { CalloutOptions } from "./callouts";
+export { createNav, sectionIndexById, navDotY, stepSpring, connectorPath } from "./nav";
+export type { NavLayer, NavOptions, Spring } from "./nav";
 
 /** Hard cap on items rendered per frame. */
 const MAX_ACTIVE = 12;
@@ -120,7 +122,8 @@ export interface BeltLayer {
 
 export interface BeltHandle {
   subscribe(cb: (frame: BeltFrame) => void): () => void;
-  scrollToItem(id: string): void;
+  /** Scroll the belt so item `id` is focused. `instant` skips the smooth scroll (used for deep links). */
+  scrollToItem(id: string, opts?: { instant?: boolean }): void;
   setTier(tier: Tier): void;
   /** Additive helper: draw the centerline and sample points. */
   setDebug(on: boolean): void;
@@ -336,11 +339,11 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
       subs.add(cb);
       return () => subs.delete(cb);
     },
-    scrollToItem(id) {
+    scrollToItem(id, opts) {
       const i = items.findIndex((it) => it.id === id);
       if (i < 0) return;
       const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.scrollTo({ top: scroll.scrollYFor((slots[i]! * spacing) / span), behavior: reduce ? "auto" : "smooth" });
+      window.scrollTo({ top: scroll.scrollYFor((slots[i]! * spacing) / span), behavior: reduce || opts?.instant ? "auto" : "smooth" });
     },
     setTier(t) {
       tier.set(t);
