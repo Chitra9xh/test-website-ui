@@ -46,7 +46,7 @@ const lerpK = (dt: number, tau: number) => 1 - Math.exp(-Math.max(dt, 0) / tau);
  *
  * - high: ~30 x 20 mesh on a 2D canvas, pulled toward a lerped pointer, with a slow parallax from progress.
  * - mid: a coarser mesh drawn once per resize, no pointer, no parallax.
- * - low: no canvas; a CSS radial-gradient glow moved with transform only.
+ * - low: no canvas; a thin ring outline that follows the pointer, moved with transform only.
  * - static: nothing.
  *
  * The layer redraws only when something changed (pointer, progress, size, tier). Touch devices
@@ -57,7 +57,7 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
   const rowsHigh = opts.rows ?? 20;
   const strengthBase = opts.strength ?? 34;
   const parallax = opts.parallax ?? 60;
-  const color = opts.color ?? "rgba(120,150,255,0.18)";
+  const color = opts.color ?? "rgba(255,255,255,0.14)";
   const dprCap = opts.dprCap ?? 1.5;
 
   const root = document.createElement("div");
@@ -65,11 +65,11 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
   root.setAttribute("aria-hidden", "true");
   root.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;pointer-events:none";
 
-  const glow = document.createElement("div");
-  glow.className = "belt-grid-glow";
-  glow.style.cssText =
-    "position:absolute;left:0;top:0;display:none;will-change:transform;background:radial-gradient(circle,rgba(96,130,255,0.30) 0%,rgba(96,130,255,0) 65%)";
-  root.append(glow);
+  const ring = document.createElement("div");
+  ring.className = "belt-grid-ring";
+  ring.style.cssText =
+    "position:absolute;left:0;top:0;display:none;box-sizing:border-box;border-radius:50%;border:1px solid rgba(255,255,255,0.45);will-change:transform";
+  root.append(ring);
 
   let canvas: HTMLCanvasElement | null = null;
   let g: CanvasRenderingContext2D | null = null;
@@ -154,7 +154,7 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
     if (!c2d) return false;
     canvas = c;
     g = c2d;
-    root.insertBefore(c, glow);
+    root.insertBefore(c, ring);
     return true;
   };
 
@@ -165,7 +165,7 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
     root.style.display = t === "static" ? "none" : "block";
     const wantCanvas = (t === "high" || t === "mid") && ensureCanvas();
     if (!wantCanvas) removeCanvas();
-    glow.style.display = t === "low" || ((t === "high" || t === "mid") && !canvas) ? "block" : "none";
+    ring.style.display = t === "low" || ((t === "high" || t === "mid") && !canvas) ? "block" : "none";
   };
 
   const resize = (w: number, h: number) => {
@@ -177,15 +177,15 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
       canvas.height = Math.max(1, Math.round(h * dpr));
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    const d = Math.round(Math.min(w, h) * 0.7);
-    glow.style.width = `${d}px`;
-    glow.style.height = `${d}px`;
+    const d = Math.round(Math.min(w, h) * 0.26);
+    ring.style.width = `${d}px`;
+    ring.style.height = `${d}px`;
     // Stage origin in viewport px, read once per resize (the stage is sticky at the top of the viewport).
     const r = root.getBoundingClientRect();
     ox = r.left;
     oy = r.top;
     if (!seeded) {
-      // Before any pointer: rest at the upper middle so the low-tier glow has a sensible home.
+      // Before any pointer: rest at the upper middle so the low-tier ring has a sensible home.
       px = tx = w * 0.5;
       py = ty = h * 0.4;
     }
@@ -268,13 +268,13 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
     g.stroke();
   };
 
-  let glowT = "";
-  const moveGlow = (x: number, y: number) => {
-    const d = Math.round(Math.min(W, H) * 0.7);
+  let ringT = "";
+  const moveRing = (x: number, y: number) => {
+    const d = Math.round(Math.min(W, H) * 0.26);
     const t = `translate3d(${(x - d / 2).toFixed(1)}px,${(y - d / 2).toFixed(1)}px,0)`;
-    if (t !== glowT) {
-      glowT = t;
-      glow.style.transform = t;
+    if (t !== ringT) {
+      ringT = t;
+      ring.style.transform = t;
     }
   };
 
@@ -300,11 +300,11 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
 
       const moved = stepPointer(ctx);
       if (!canvas) {
-        // low tier (or no 2D context): the glow follows the pointer with transform only
+        // low tier (or no 2D context): the ring follows the pointer with transform only
         if (moved || dirty) {
           dirty = false;
-          moveGlow(px, py);
-          glow.style.opacity = String(Math.round(Math.max(engage, 0.25) * 100) / 100);
+          moveRing(px, py);
+          ring.style.opacity = String(Math.round(Math.max(engage, 0.25) * 100) / 100);
         }
         return;
       }
@@ -325,7 +325,7 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
       window.removeEventListener("touchcancel", onTouchEnd);
       hoverMq?.removeEventListener?.("change", onMq);
       removeCanvas();
-      glow.remove();
+      ring.remove();
       root.remove();
     },
   };

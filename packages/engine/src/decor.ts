@@ -216,7 +216,7 @@ export function createDecor(layout: BeltLayout, opts: DecorOptions = {}): BeltLa
   const svg = svgEl("svg", { class: "belt-decor", "aria-hidden": "true", focusable: "false" });
   svg.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;pointer-events:none";
 
-  const ARC = "rgba(160,180,255,0.3)";
+  const ARC = "rgba(255,255,255,0.3)";
   const arcsPar = svgEl("g", { class: "belt-decor-arcs" });
   const arcsPlace = svgEl("g");
   for (let i = 0; i < 8; i++) {
@@ -226,7 +226,7 @@ export function createDecor(layout: BeltLayout, opts: DecorOptions = {}): BeltLa
 
   const torusPar = svgEl("g", { class: "belt-decor-torus" });
   const torusPlace = svgEl("g");
-  torusPlace.append(svgEl("path", { d: torusPath(70, 26), fill: "none", stroke: "rgba(167,139,250,0.4)", "stroke-width": "1" }));
+  torusPlace.append(svgEl("path", { d: torusPath(70, 26), fill: "none", stroke: "rgba(255,255,255,0.35)", "stroke-width": "1" }));
   torusPar.append(torusPlace);
 
   const illsPar = svgEl("g", { class: "belt-decor-ills" });

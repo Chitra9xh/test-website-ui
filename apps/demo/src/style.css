@@ -1,25 +1,39 @@
-html { background: #0b1020; color: #e8ecff; font: 16px/1.4 system-ui, sans-serif; }
+/* Flat neutral palette. Section colors are not here: they live in one list in content.ts. */
+:root {
+  color-scheme: dark;
+  --bg: #0a0a0a;
+  --surface: #141414;
+  --surface-2: #1f1f1f;
+  --surface-3: #2a2a2a;
+  --line: #3a3a3a;
+  --fg: #f5f5f5;
+  --fg-dim: #b0b0b0;
+  --on-light: #0a0a0a;
+  --focus: #fff;
+}
+html { background: var(--bg); color: var(--fg); font: 16px/1.4 system-ui, sans-serif; }
 body { margin: 0; }
-.skip-link { position: fixed; z-index: 20; top: 8px; left: 8px; padding: 8px 14px; border-radius: 6px; background: #fff; color: #0b1020; font-weight: 700; transform: translateY(-200%); }
+.skip-link { position: fixed; z-index: 20; top: 8px; left: 8px; padding: 8px 14px; border-radius: 6px; background: #fff; color: var(--on-light); font-weight: 700; transform: translateY(-200%); }
 .skip-link:focus { transform: none; }
 #belt-root:focus { outline: none; }
 .site-header { position: fixed; z-index: 10; top: 0; left: 0; right: 0; display: flex; gap: 12px; align-items: center; padding: 10px 16px; }
 .site-spacer { flex: 1; }
 .site-logo { display: inline-flex; align-items: center; gap: 8px; color: inherit; font-weight: 800; letter-spacing: 0.04em; text-decoration: none; }
-.site-logo-mark { width: 14px; height: 14px; border-radius: 4px; background: linear-gradient(135deg, #3b82f6, #a855f7); }
-.site-btn, .site-cta, .dev button { font: inherit; color: inherit; background: #1d2548; border: 1px solid #3a4580; border-radius: 6px; padding: 6px 12px; cursor: pointer; text-decoration: none; }
-.site-cta { background: #3b82f6; border-color: #3b82f6; font-weight: 600; }
+.site-logo-mark { width: 14px; height: 14px; border-radius: 4px; background: #fff; }
+.site-btn, .site-cta, .dev button { font: inherit; color: inherit; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; text-decoration: none; }
+.site-cta { background: #fff; border-color: #fff; color: var(--on-light); font-weight: 600; }
 .site-menu { position: relative; }
-.site-menu-list { position: absolute; top: calc(100% + 6px); left: 0; margin: 0; padding: 6px; min-width: 190px; list-style: none; background: #101733; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; }
+.site-menu-list { position: absolute; top: calc(100% + 6px); left: 0; margin: 0; padding: 6px; min-width: 190px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .site-menu-list a { display: block; padding: 8px 10px; border-radius: 6px; color: inherit; text-decoration: none; }
 .dev { position: fixed; z-index: 10; left: 16px; bottom: 12px; display: flex; gap: 12px; align-items: center; font-size: 13px; }
 .dev-tiers { display: flex; gap: 4px; }
 .dev #hud { opacity: 0.7; font-variant-numeric: tabular-nums; }
-.dev button[aria-pressed="true"] { background: #3b82f6; border-color: #3b82f6; }
-.site-header :focus-visible, .dev :focus-visible, .belt-nav-item:focus-visible, .belt-panel-link:focus-visible { outline: 2px solid #8fb8ff; outline-offset: 2px; }
+.dev button[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--on-light); }
+.site-header :focus-visible, .dev :focus-visible, .belt-nav-item:focus-visible, .belt-panel-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (hover: hover) {
-  .site-btn:hover, .dev button:hover { background: #28326a; }
-  .site-menu-list a:hover { background: #1d2548; }
+  .site-btn:hover, .dev button:hover { background: var(--surface-3); }
+  .site-cta:hover, .dev button[aria-pressed="true"]:hover { background: #d4d4d4; }
+  .site-menu-list a:hover { background: var(--surface-2); }
   .belt-nav-item:hover .belt-nav-label { color: #fff; }
 }
 
@@ -31,18 +45,19 @@ body { margin: 0; }
   .belt-nav-item { padding-right: 6px !important; }
   .site-btn:not(#search-btn) { display: none; }
 }
-/* Titles: color and the stacked text-shadow extrusion are set inline from the section color */
-.belt-title { margin: 0; display: grid; place-items: center; white-space: nowrap; font-size: 84px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; }
+/* Titles sit on the flat belt color: near-black text reads on every section color. The flat extrusion is inline from the section color. */
+.belt-title { margin: 0; display: grid; place-items: center; white-space: nowrap; font-size: 84px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--on-light); }
 
 /* Panels: real DOM text, selectable; links stay focusable */
-.belt-panel { box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; overflow: hidden; border-radius: 12px; background: #101733; border: 1px solid rgba(255, 255, 255, 0.2); font-size: 13px; line-height: 1.3; }
+.belt-panel { box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; overflow: hidden; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; line-height: 1.3; }
 .belt-panel-media { position: relative; flex: none; height: 54px; border-radius: 8px; overflow: hidden; }
 .belt-panel-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.belt-panel-badge { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.45); font-size: 10px; font-weight: 700; letter-spacing: 0.08em; }
-.belt-panel-sheen { position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent); opacity: 0; }
-.belt-panel[data-playing="true"] .belt-panel-sheen { opacity: 1; animation: belt-sheen 1.6s linear infinite; }
-@keyframes belt-sheen { from { transform: translateX(0); } to { transform: translateX(350%); } }
+.belt-panel-badge { position: absolute; left: 6px; bottom: 8px; padding: 1px 6px; border-radius: 4px; background: var(--bg); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; }
+/* Playing indicator: a flat bar that slides along the bottom edge (transform only). */
+.belt-panel-bar { position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: #fff; transform-origin: 0 0; transform: translateX(0) scaleX(0.3); opacity: 0; }
+.belt-panel[data-playing="true"] .belt-panel-bar { opacity: 1; animation: belt-bar 1.4s ease-in-out infinite alternate; }
+@keyframes belt-bar { from { transform: translateX(0) scaleX(0.3); } to { transform: translateX(70%) scaleX(0.3); } }
 .belt-panel-title { margin: 0; font-size: 15px; }
-.belt-panel-text { margin: 0; max-height: 2.6em; overflow: hidden; opacity: 0.8; }
-.belt-panel-link { margin-top: auto; color: #8fb8ff; font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .belt-panel[data-playing="true"] .belt-panel-sheen { animation: none; } }
+.belt-panel-text { margin: 0; max-height: 2.6em; overflow: hidden; color: var(--fg-dim); }
+.belt-panel-link { margin-top: auto; color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .belt-panel[data-playing="true"] .belt-panel-bar { animation: none; transform: none; } }

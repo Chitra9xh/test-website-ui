@@ -44,13 +44,11 @@ async function focusItem(page: Page, id: string) {
   await expect(page.locator("#hud")).toContainText(new RegExp(`active ${id} ·`));
 }
 
-test("grid and node canvases draw non-blank pixels on high", async ({ page }) => {
+test("the grid canvas draws non-blank pixels on high", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator(".belt-grid canvas")).toHaveCount(1);
-  await expect(page.locator(".belt-nodes canvas")).toHaveCount(1);
   await expect.poll(() => inkPixels(page, ".belt-grid canvas")).toBeGreaterThan(500);
-  await expect.poll(() => inkPixels(page, ".belt-nodes canvas")).toBeGreaterThan(500);
   await expect(page.locator(".belt-decor path").first()).toBeAttached();
   expect(errors).toEqual([]);
 });
@@ -60,22 +58,18 @@ test("belt.setTier switches the modules: canvas on high and mid, absent on low, 
   await page.goto("/");
   await expect(page.locator(".belt-grid canvas")).toHaveCount(1);
 
-  // mid: coarse static grid and node snapshot are drawn, decor stays
+  // mid: the coarse static grid is drawn, decor stays
   await setTier(page, "mid");
   await expect(page.locator("#hud")).toContainText("tier mid");
   await expect(page.locator(".belt-grid canvas")).toHaveCount(1);
-  await expect(page.locator(".belt-nodes canvas")).toHaveCount(1);
   await expect.poll(() => inkPixels(page, ".belt-grid canvas")).toBeGreaterThan(200);
-  await expect.poll(() => inkPixels(page, ".belt-nodes canvas")).toBeGreaterThan(200);
   await expect(page.locator(".belt-decor-torus")).toHaveAttribute("display", "inline");
 
-  // low: no canvas at all, a CSS glow instead, static arcs only
+  // low: no canvas at all, a thin pointer ring instead, static arcs only
   await setTier(page, "low");
   await expect(page.locator("#hud")).toContainText("tier low");
   await expect(page.locator(".belt-grid canvas")).toHaveCount(0);
-  await expect(page.locator(".belt-nodes canvas")).toHaveCount(0);
-  await expect(page.locator(".belt-grid-glow")).toHaveCSS("display", "block");
-  await expect(page.locator(".belt-nodes")).toHaveCSS("display", "none");
+  await expect(page.locator(".belt-grid-ring")).toHaveCSS("display", "block");
   await expect(page.locator(".belt-decor-arcs")).toBeAttached();
   await expect(page.locator(".belt-decor-torus")).toHaveAttribute("display", "none");
   await expect(page.locator(".belt-decor-ills")).toHaveAttribute("display", "none");
@@ -84,18 +78,14 @@ test("belt.setTier switches the modules: canvas on high and mid, absent on low, 
   await setTier(page, "static");
   await expect(page.locator("#hud")).toContainText("tier static");
   await expect(page.locator(".belt-grid")).toHaveCSS("display", "none");
-  await expect(page.locator(".belt-nodes")).toHaveCSS("display", "none");
   await expect(page.locator(".belt-decor")).toHaveCSS("display", "none");
   await expect(page.locator(".belt-grid canvas")).toHaveCount(0);
-  await expect(page.locator(".belt-nodes canvas")).toHaveCount(0);
 
   // and back to high
   await setTier(page, "high");
   await expect(page.locator("#hud")).toContainText("tier high");
   await expect(page.locator(".belt-grid canvas")).toHaveCount(1);
-  await expect(page.locator(".belt-nodes canvas")).toHaveCount(1);
   await expect.poll(() => inkPixels(page, ".belt-grid canvas")).toBeGreaterThan(500);
-  await expect.poll(() => inkPixels(page, ".belt-nodes canvas")).toBeGreaterThan(500);
   await expect(page.locator(".belt-decor-torus")).toHaveAttribute("display", "inline");
   expect(errors).toEqual([]);
 });
@@ -145,7 +135,6 @@ test("destroy removes every atmosphere layer and listener without errors", async
   await expect(page.locator(".belt-grid")).toHaveCount(1);
   await page.evaluate(() => (window as unknown as BeltWin).belt.destroy());
   await expect(page.locator(".belt-grid")).toHaveCount(0);
-  await expect(page.locator(".belt-nodes")).toHaveCount(0);
   await expect(page.locator(".belt-decor")).toHaveCount(0);
   // pointer and touch listeners are gone: moving the mouse must not throw
   await page.mouse.move(300, 300, { steps: 5 });

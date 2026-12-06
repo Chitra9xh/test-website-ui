@@ -4,8 +4,8 @@ import { layoutSections, type SectionConfig } from "./sections";
 
 const panel = (id: string) => ({ id, title: id, text: "x", link: { label: "go", href: `#${id}` }, media: "poster" as const });
 const SECTIONS: SectionConfig[] = [
-  { id: "a", title: "A", color: "#3b82f6", panels: [panel("a-1"), panel("a-2")] },
-  { id: "b", title: "B", color: "#a855f7", panels: [panel("b-1")] },
+  { id: "a", title: "A", color: "#ff5b2e", panels: [panel("a-1"), panel("a-2")] },
+  { id: "b", title: "B", color: "#1fb58f", panels: [panel("b-1")] },
 ];
 
 describe("sectionIndexById", () => {

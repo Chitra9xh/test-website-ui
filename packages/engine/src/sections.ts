@@ -120,42 +120,36 @@ export function rgbCss(c: Rgb): string {
   return `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
 }
 
-/**
- * Section color for a slot. Each section keeps its own color; within `blend` slots of the
- * seam between two sections the colors cross-fade (exactly 50/50 at the seam).
- */
-export function createSectionColors(layout: BeltLayout, blend = 1.5): (slot: number) => Rgb {
-  const cols = layout.sections.map((s) => parseColor(s.color));
-  const bounds: number[] = [];
-  for (let i = 0; i < layout.ranges.length - 1; i++) {
-    bounds.push((layout.ranges[i]!.end + layout.ranges[i + 1]!.start) / 2);
-  }
-  const fallback: Rgb = [59, 130, 246];
-  return (slot) => {
-    if (cols.length === 0) return fallback;
-    let i = 0;
-    while (i < bounds.length && slot >= bounds[i]!) i++;
-    let c = cols[i]!;
-    if (i < bounds.length) {
-      const d = bounds[i]! - slot;
-      if (d < blend) c = mixRgb(c, cols[i + 1]!, smoothstep(0.5 - d / (2 * blend)));
-    }
-    if (i > 0) {
-      const d = slot - bounds[i - 1]!;
-      if (d < blend) c = mixRgb(c, cols[i - 1]!, smoothstep(0.5 - d / (2 * blend)));
-    }
-    return c;
-  };
+/** One flat band of the belt: a solid color between two path positions (0 = near end, 1 = far end). */
+export interface RibbonBand {
+  s0: number;
+  s1: number;
+  color: string;
 }
 
-/** Ribbon tint callback for BeltConfig.ribbonTint: CSS color of the belt at path position s. */
-export function createTint(
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/**
+ * Flat belt colors for BeltConfig.ribbonBands. Each section owns one band in its own solid color, and
+ * neighbouring sections meet at a hard seam halfway between the last panel of one and the title of the
+ * next, in the same slot space the items use. Bands are ordered near to far and tile 0..1 without gaps;
+ * a band that is completely off the belt is left out.
+ */
+export function ribbonBands(
   layout: BeltLayout,
-  opts: { focus?: number; spacing?: number; blend?: number } = {},
-): (s: number, progress: number) => string {
+  progress: number,
+  opts: { focus?: number; spacing?: number } = {},
+): RibbonBand[] {
   const focus = opts.focus ?? DEFAULT_FOCUS;
   const spacing = opts.spacing ?? DEFAULT_SPACING;
-  const span = Math.max(1, layout.maxSlot) * spacing;
-  const colorAt = createSectionColors(layout, opts.blend);
-  return (s, progress) => rgbCss(colorAt((focus - s + progress * span) / spacing));
+  const n = layout.sections.length;
+  const seam = (i: number) =>
+    clamp01(pathPosition(layout, (layout.ranges[i]!.end + layout.ranges[i + 1]!.start) / 2, progress, focus, spacing));
+  const out: RibbonBand[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const s0 = i === n - 1 ? 0 : seam(i);
+    const s1 = i === 0 ? 1 : seam(i - 1);
+    if (s1 > s0) out.push({ s0, s1, color: layout.sections[i]!.color });
+  }
+  return out;
 }

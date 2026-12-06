@@ -46,21 +46,29 @@ export function fadeAt(s: number, start: number, end: number): number {
   return far * near;
 }
 
-/** Generated gradient poster as a CSS background (no real assets). */
+/** Flat poster base color as a CSS color (the name is kept from the gradient version). */
 export function posterGradient(color: string): string {
-  const c = parseColor(color);
-  return `linear-gradient(135deg, ${rgbCss(shadeRgb(c, 0.25))}, ${rgbCss(shadeRgb(c, -0.55))})`;
+  return rgbCss(parseColor(color));
 }
 
-/** The same poster as a data URI for <video poster>. */
-export function posterDataUri(color: string): string {
+/** One flat geometric mark per variant: circle, triangle, stripes (repeats). */
+function posterMark(variant: number, fill: string): string {
+  switch (((variant % 3) + 3) % 3) {
+    case 0:
+      return `<circle cx="236" cy="90" r="46" fill="${fill}"/>`;
+    case 1:
+      return `<polygon points="190,150 244,34 298,150" fill="${fill}"/>`;
+    default:
+      return [0, 1, 2].map((k) => `<rect x="${176 + k * 44}" y="30" width="22" height="120" fill="${fill}"/>`).join("");
+  }
+}
+
+/** The same flat poster (solid color plus one flat mark) as a data URI, for a CSS background or <video poster>. */
+export function posterDataUri(color: string, variant = 0): string {
   const c = parseColor(color);
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">` +
-    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
-    `<stop offset="0" stop-color="${rgbCss(shadeRgb(c, 0.25))}"/>` +
-    `<stop offset="1" stop-color="${rgbCss(shadeRgb(c, -0.55))}"/>` +
-    `</linearGradient></defs><rect width="320" height="180" fill="url(#g)"/></svg>`;
+    `<rect width="320" height="180" fill="${rgbCss(c)}"/>${posterMark(variant, rgbCss(shadeRgb(c, -0.45)))}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
@@ -81,39 +89,41 @@ interface VideoView {
   playing: boolean;
 }
 
-/** Static stacked text-shadow that fakes an extruded block letter. Set once, never animated. */
+/** Static stacked text-shadow that fakes a flat extruded block letter (one solid color, no blur). Set once, never animated. */
 function extrudeShadow(color: string): string {
-  const c = parseColor(color);
+  const solid = rgbCss(shadeRgb(parseColor(color), -0.35));
   const layers: string[] = [];
-  for (let i = 1; i <= 8; i++) layers.push(`${i * 0.5}px ${i}px 0 ${rgbCss(shadeRgb(c, -0.2 - i * 0.05))}`);
+  for (let i = 1; i <= 8; i++) layers.push(`${i * 0.5}px ${i}px 0 ${solid}`);
   return layers.join(",");
 }
 
 function createTitleEl(section: SectionConfig): HTMLElement {
   const el = node("h2", "belt-title", section.title);
   el.dataset.section = section.id;
-  el.style.color = rgbCss(shadeRgb(parseColor(section.color), 0.55));
+  // Text color comes from CSS (near-black reads on every section color); only the extrusion follows the section.
   el.style.textShadow = extrudeShadow(section.color);
   return el;
 }
 
-function createPanelEl(section: SectionConfig, panel: PanelConfig): { el: HTMLElement; media: HTMLElement; video: HTMLVideoElement | null } {
+function createPanelEl(section: SectionConfig, panel: PanelConfig, variant: number): { el: HTMLElement; media: HTMLElement; video: HTMLVideoElement | null } {
   const el = node("article", "belt-panel");
   el.dataset.panel = panel.id;
   el.dataset.section = section.id;
   el.dataset.media = panel.media;
 
   const media = node("div", "belt-panel-media");
-  media.style.backgroundImage = posterGradient(section.color);
+  media.style.backgroundColor = posterGradient(section.color);
+  media.style.backgroundImage = `url("${posterDataUri(section.color, variant)}")`;
+  media.style.backgroundSize = "cover";
   let video: HTMLVideoElement | null = null;
   if (panel.media === "video") {
-    media.append(node("span", "belt-panel-sheen"), node("span", "belt-panel-badge", "VIDEO"));
+    media.append(node("span", "belt-panel-bar"), node("span", "belt-panel-badge", "VIDEO"));
     if (panel.videoSrc) {
       video = document.createElement("video");
       video.muted = true;
       video.loop = true;
       video.preload = "none";
-      video.poster = posterDataUri(section.color);
+      video.poster = posterDataUri(section.color, variant);
       video.setAttribute("playsinline", "");
       video.setAttribute("aria-hidden", "true");
       media.prepend(video);
@@ -184,7 +194,7 @@ export function createPanels(layout: BeltLayout): PanelsHandle {
     }
     const panel = entry.panel;
     if (!panel) continue;
-    const built = createPanelEl(section, panel);
+    const built = createPanelEl(section, panel, section.panels.indexOf(panel));
     items.push({ id: entry.id, el: built.el, w: PANEL_W, h: PANEL_H, length: PANEL_LENGTH, slot: entry.slot, billboard: true });
     if (panel.media === "video") {
       const view: VideoView = { id: entry.id, el: built.el, video: built.video, src: panel.videoSrc, focused: false, onscreen: true, playing: false };

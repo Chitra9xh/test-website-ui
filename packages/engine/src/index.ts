@@ -1,7 +1,7 @@
 import { DEFAULT_PATH, pathAt, pathLength, type PathConfig } from "./path";
 import { DEFAULT_PROJECTION, project, type ProjectionConfig } from "./projection";
 import { rectToQuad, toMatrix3d, type Quad } from "./homography";
-import { createRibbon, type RibbonTint } from "./ribbon";
+import { createRibbon, type RibbonBands } from "./ribbon";
 import { createScroll } from "./scroll";
 import { createLoop } from "./loop";
 import { createTierController, type Tier } from "./tier";
@@ -15,11 +15,11 @@ export type { ProjectionConfig, Projected } from "./projection";
 export { homography, rectToQuad, applyHomography, toMatrix3d } from "./homography";
 export type { Mat3, Pt, Quad } from "./homography";
 export type { Tier } from "./tier";
-export { layoutSections, pathPosition, createSectionColors, createTint, parseColor, mixRgb, shadeRgb, rgbCss, smoothstep, DEFAULT_FOCUS, DEFAULT_SPACING } from "./sections";
-export type { SectionConfig, PanelConfig, LayoutOptions, LayoutEntry, BeltLayout, Rgb } from "./sections";
+export { layoutSections, pathPosition, ribbonBands, parseColor, mixRgb, shadeRgb, rgbCss, smoothstep, DEFAULT_FOCUS, DEFAULT_SPACING } from "./sections";
+export type { SectionConfig, PanelConfig, LayoutOptions, LayoutEntry, BeltLayout, Rgb, RibbonBand } from "./sections";
 export { createPanels, billboardWeight, fadeAt, posterGradient, posterDataUri, DEFAULT_BILLBOARD } from "./panels";
 export type { PanelsHandle, BillboardConfig } from "./panels";
-export type { RibbonTint } from "./ribbon";
+export type { RibbonBands } from "./ribbon";
 export { createRuler } from "./ruler";
 export type { RulerOptions } from "./ruler";
 export { createCallouts } from "./callouts";
@@ -28,8 +28,6 @@ export { createNav, sectionIndexById, navDotY, stepSpring, connectorPath } from 
 export type { NavLayer, NavOptions, Spring } from "./nav";
 export { createGrid, gridPull, driftPoint } from "./grid";
 export type { GridOptions } from "./grid";
-export { createNodes, buildNodeGraph, NODE_REGION } from "./nodes";
-export type { NodesOptions, NodeGraph, GraphNode } from "./nodes";
 export { createDecor, iso, isoBox, arcPath, torusPath } from "./decor";
 export type { DecorOptions } from "./decor";
 
@@ -72,8 +70,8 @@ export interface BeltConfig {
   billboard?: Partial<BillboardConfig>;
   /** Distance fade [start, end] in path units: opacity 1 up to start, 0 at end. Omit for no fade. */
   fade?: [number, number];
-  /** Belt color along the path (e.g. createTint(layout)). Omit for the default blue-violet gradient. */
-  ribbonTint?: RibbonTint;
+  /** Flat belt colors per scroll progress (e.g. (p) => ribbonBands(layout, p)). Omit for one neutral grey band. */
+  ribbonBands?: RibbonBands;
   layers?: BeltLayer[];
   /** Vanishing/origin point as fractions of stage [x, y]. Default [0.5, 0.8]. */
   center?: [number, number];
@@ -178,7 +176,7 @@ export function createBelt(root: HTMLElement, config: BeltConfig): BeltHandle {
   spacer.setAttribute("aria-hidden", "true");
   spacer.style.height = `${(config.scrollScreens ?? 6) * 100}vh`;
 
-  const ribbon = createRibbon(config.ribbonSamples ?? 48, config.ribbonTint);
+  const ribbon = createRibbon(config.ribbonSamples ?? 48, config.ribbonBands);
   ribbon.setDebug(!!config.debug);
   const layers = config.layers ?? [];
   for (const l of layers) if (l.behind) stage.append(l.el);
