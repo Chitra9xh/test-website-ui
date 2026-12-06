@@ -42,7 +42,6 @@ body { margin: 0; }
 .belt-nav-item[aria-current="true"] .belt-nav-label { opacity: 1; }
 @media (max-width: 600px) {
   .belt-nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .belt-nav-item { padding-right: 6px !important; }
   .site-btn:not(#search-btn) { display: none; }
 }
 /* Titles sit on the flat belt color: near-black text reads on every section color. The flat extrusion is inline from the section color. */

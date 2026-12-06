@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { connectorPath, navDotY, NAV_ITEM_H, sectionIndexById, stepSpring, type Spring } from "./nav";
+import { connectorPath, navDotX, navDotY, NAV_DOT_X, NAV_ITEM_H, NAV_ITEM_W, NAV_ITEM_W_NARROW, NAV_RAIL_X, sectionIndexById, stepSpring, type Spring } from "./nav";
 import { layoutSections, type SectionConfig } from "./sections";
 
 const panel = (id: string) => ({ id, title: id, text: "x", link: { label: "go", href: `#${id}` }, media: "poster" as const });
@@ -55,5 +55,20 @@ describe("stepSpring", () => {
 describe("connectorPath", () => {
   it("starts and ends at the given points", () => {
     expect(connectorPath(0, 0, 100, 50)).toBe("M0.0 0.0C60.0 0.0 60.0 50.0 100.0 50.0");
+  });
+});
+
+describe("navDotX", () => {
+  it("puts the dot column at the right end of the fixed-width item on desktop", () => {
+    expect(NAV_ITEM_W).toBe(168);
+    expect(NAV_DOT_X).toBe(navDotX(false));
+    expect(navDotX(false)).toBeGreaterThan(NAV_RAIL_X + NAV_ITEM_W / 2);
+    expect(navDotX(false)).toBeLessThan(NAV_RAIL_X + NAV_ITEM_W);
+  });
+
+  it("keeps the whole 12 px dot inside the 28 px hit area on narrow screens", () => {
+    const x = navDotX(true);
+    expect(x - 6).toBeGreaterThanOrEqual(NAV_RAIL_X);
+    expect(x + 6).toBeLessThanOrEqual(NAV_RAIL_X + NAV_ITEM_W_NARROW);
   });
 });

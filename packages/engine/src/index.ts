@@ -24,7 +24,7 @@ export { createRuler } from "./ruler";
 export type { RulerOptions } from "./ruler";
 export { createCallouts } from "./callouts";
 export type { CalloutOptions } from "./callouts";
-export { createNav, sectionIndexById, navDotY, stepSpring, connectorPath } from "./nav";
+export { createNav, sectionIndexById, navDotY, navDotX, NAV_DOT_X, NAV_ITEM_W, NAV_ITEM_W_NARROW, stepSpring, connectorPath } from "./nav";
 export type { NavLayer, NavOptions, Spring } from "./nav";
 export { createGrid, gridPull, driftPoint } from "./grid";
 export type { GridOptions } from "./grid";
