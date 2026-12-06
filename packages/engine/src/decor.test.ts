@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arcPath, iso, isoBox, torusPath } from "./decor";
+import { ARRANGEMENTS, arcPath, DIMS, dimEnds, dimLabel, easeOutBack, iso, isoBox, partProgress, PARTS, torusPath } from "./decor";
 
 const count = (s: string, ch: string) => s.split(ch).length - 1;
 
@@ -35,5 +35,88 @@ describe("torusPath and arcPath", () => {
 
   it("an arc runs from straight down to straight left", () => {
     expect(arcPath(100)).toBe("M0 100.0A100.0 100.0 0 0 1 -100.0 0");
+  });
+});
+
+describe("arrangements", () => {
+  it("keep the same number of parts on every recipe and side, so parts can be reorganized", () => {
+    for (const side of [ARRANGEMENTS.left, ARRANGEMENTS.right]) {
+      expect(side.length).toBe(3);
+      for (const arr of side) {
+        expect(arr.length).toBe(PARTS);
+        for (const box of arr) {
+          expect(box.length).toBe(6);
+          for (const v of box.slice(3)) expect(v).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it("are three distinct arrangements per side", () => {
+    for (const side of [ARRANGEMENTS.left, ARRANGEMENTS.right]) {
+      const keys = new Set(side.map((arr) => JSON.stringify(arr)));
+      expect(keys.size).toBe(3);
+    }
+  });
+
+  it("every dimension line points at a part that exists", () => {
+    for (const dims of [DIMS.left, DIMS.right]) {
+      for (const d of dims) {
+        expect(d.part).toBeGreaterThanOrEqual(0);
+        expect(d.part).toBeLessThan(PARTS);
+      }
+    }
+  });
+});
+
+describe("tween", () => {
+  it("easeOutBack starts at 0, ends exactly at 1 and overshoots only a little", () => {
+    expect(easeOutBack(0)).toBe(0);
+    expect(easeOutBack(1)).toBe(1);
+    expect(easeOutBack(-3)).toBe(0);
+    expect(easeOutBack(7)).toBe(1);
+    let max = 0;
+    for (let i = 0; i <= 100; i++) max = Math.max(max, easeOutBack(i / 100));
+    expect(max).toBeGreaterThan(1);
+    expect(max).toBeLessThan(1.08);
+  });
+
+  it("never turns a box inside out while it moves between any two arrangements", () => {
+    for (const side of [ARRANGEMENTS.left, ARRANGEMENTS.right]) {
+      for (const from of side) {
+        for (const to of side) {
+          for (let p = 0; p < PARTS; p++) {
+            for (let i = 0; i <= 100; i++) {
+              const e = easeOutBack(i / 100);
+              for (let k = 3; k < 6; k++) {
+                const v = from[p]![k]! + (to[p]![k]! - from[p]![k]!) * e;
+                expect(v).toBeGreaterThan(0);
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("staggers parts: a later part has not started when an earlier one is halfway", () => {
+    const dur = 600;
+    expect(partProgress(300, 0, dur)).toBeCloseTo(0.5);
+    expect(partProgress(300, 45, dur)).toBeLessThan(partProgress(300, 0, dur));
+    expect(partProgress(10, 45, dur)).toBe(0);
+    expect(partProgress(5000, 135, dur)).toBe(1);
+  });
+});
+
+describe("dimensions", () => {
+  it("measures the edge it follows and labels it in placeholder meters", () => {
+    const box = [0, 0, 0, 3, 2, 5];
+    expect(dimEnds(box, "w").len).toBe(3);
+    expect(dimEnds(box, "d").len).toBe(2);
+    expect(dimEnds(box, "h").len).toBe(5);
+    expect(dimLabel(3)).toBe("1.2 m");
+    expect(dimLabel(5)).toBe("2.0 m");
+    // a half-way size gives a label between the two ends, so the number counts as the box grows
+    expect(dimLabel(4)).toBe("1.6 m");
   });
 });

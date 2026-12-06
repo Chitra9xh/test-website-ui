@@ -138,22 +138,97 @@ test("the gravity well draws more and brighter grid ink around the pointer", asy
   expect(after).toBeGreaterThan(before * 1.5);
 });
 
-test("decor illustrations crossfade with the active section", async ({ page }) => {
+/** The side boxes: marked so the test can tell later whether the same DOM nodes are still there. */
+const markParts = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __parts: Element[]; __d: string[] };
+    w.__parts = Array.from(document.querySelectorAll(".belt-decor-part"));
+    w.__d = w.__parts.map((e) => e.querySelector("path:last-child")!.getAttribute("d") ?? "");
+    return w.__parts.length;
+  });
+
+const partState = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __parts: Element[]; __d: string[] };
+    const now = Array.from(document.querySelectorAll(".belt-decor-part"));
+    const faded = Array.from(document.querySelectorAll(".belt-decor-ills, .belt-decor-side, .belt-decor-part")).filter((e) => parseFloat(getComputedStyle(e).opacity) < 1 || e.getAttribute("opacity") === "0");
+    return {
+      sameNodes: now.length === w.__parts.length && now.every((e, i) => e === w.__parts[i] && e.isConnected),
+      changed: w.__parts.some((e, i) => e.querySelector("path:last-child")!.getAttribute("d") !== w.__d[i]),
+      faded: faded.length,
+      moving: document.querySelector(".belt-decor-ills")!.getAttribute("data-moving"),
+      section: document.querySelector(".belt-decor-ills")!.getAttribute("data-section"),
+      labels: Array.from(document.querySelectorAll(".belt-decor-dim text")).map((t) => t.textContent ?? ""),
+    };
+  });
+
+test("side objects reorganize into the next section's arrangement instead of fading", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
-  const ill = (id: string) => page.locator(`.belt-decor-ill[data-section="${id}"]`);
+  await expect(page.locator(".belt-decor-part")).toHaveCount(8);
+  expect(await markParts(page)).toBe(8);
+  const before = await partState(page);
+  const labelsBefore = before.labels;
 
-  await focusItem(page, "design");
-  await expect(ill("design")).toHaveAttribute("opacity", "1");
-  await expect(ill("ship")).toHaveAttribute("opacity", "0");
+  await focusItem(page, "build");
+  // while it moves nothing is faded out, and the boxes are the same nodes
+  const mid = await partState(page);
+  expect(mid.faded).toBe(0);
+  expect(mid.sameNodes).toBe(true);
+  await expect(page.locator(".belt-decor-ills")).toHaveAttribute("data-moving", "false");
 
+  const after = await partState(page);
+  expect(after.section).toBe("build");
+  expect(after.sameNodes).toBe(true);
+  expect(after.changed).toBe(true);
+  expect(after.faded).toBe(0);
+  expect(after.labels).not.toEqual(labelsBefore);
+  expect(before.section).toBe("design");
+
+  // and again to the third and back: still the very same eight boxes
   await focusItem(page, "ship");
-  await expect(ill("ship")).toHaveAttribute("opacity", "1");
-  await expect(ill("design")).toHaveAttribute("opacity", "0");
-  await expect(ill("design")).toHaveAttribute("visibility", "hidden");
+  await expect(page.locator(".belt-decor-ills")).toHaveAttribute("data-moving", "false");
+  await focusItem(page, "design");
+  await expect(page.locator(".belt-decor-ills")).toHaveAttribute("data-moving", "false");
+  const back = await partState(page);
+  expect(back.sameNodes).toBe(true);
+  expect(back.section).toBe("design");
+  expect(back.labels).toEqual(labelsBefore);
+  expect(back.faded).toBe(0);
 
-  // each illustration carries dimension labels as real SVG text
-  await expect(ill("ship").locator("text").first()).toContainText(/\d+(\.\d+)? m/);
+  // idle: once the boxes have arrived, nothing in them is rewritten
+  const writes = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let n = 0;
+        const mo = new MutationObserver((r) => (n += r.length));
+        for (const side of Array.from(document.querySelectorAll(".belt-decor-side"))) mo.observe(side, { attributes: true, childList: true, subtree: true, characterData: true });
+        setTimeout(() => {
+          mo.disconnect();
+          resolve(n);
+        }, 500);
+      }),
+  );
+  expect(writes).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("under reduced motion the side objects snap, and they are hidden on a narrow screen", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.locator(".belt-decor-part")).toHaveCount(8);
+  await markParts(page);
+  await focusItem(page, "ship");
+  // snapped: already there, never marked as moving
+  const s = await partState(page);
+  expect(s.moving).toBe("false");
+  expect(s.section).toBe("ship");
+  expect(s.changed).toBe(true);
+  expect(s.sameNodes).toBe(true);
+
+  await page.setViewportSize({ width: 700, height: 720 });
+  await expect(page.locator(".belt-decor-ills")).toHaveAttribute("display", "none");
   expect(errors).toEqual([]);
 });
 
