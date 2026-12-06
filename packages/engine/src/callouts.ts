@@ -64,7 +64,7 @@ export function createCallouts(layout: BeltLayout, opts: CalloutOptions = {}): B
   const leader = svgEl("path", { d: LEAD, fill: "none", stroke: INK, "stroke-width": "1" });
   const dot = svgEl("circle", { cx: "0", cy: "0", r: "2", fill: INK });
   const box = svgEl("g", {});
-  box.append(svgEl("rect", { x: "0", y: String(-LABEL_H / 2), width: String(LABEL_W), height: String(LABEL_H), rx: "3", fill: "rgba(10,14,32,0.85)", stroke: INK, "stroke-width": "1" }));
+  box.append(svgEl("rect", { x: "0", y: String(-LABEL_H / 2), width: String(LABEL_W), height: String(LABEL_H), rx: "3", fill: "rgba(10,10,10,0.9)", stroke: INK, "stroke-width": "1" }));
   const labelText = svgEl("text", { x: "8", y: "4", "font-size": "10", "font-weight": "700", "letter-spacing": "1", fill: INK });
   box.append(labelText);
   lead.append(leader, dot, box);

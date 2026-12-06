@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PATH, pathLength } from "./path";
 import { billboardWeight, fadeAt } from "./panels";
-import { createSectionColors, createTint, DEFAULT_FOCUS, DEFAULT_SPACING, layoutSections, mixRgb, parseColor, pathPosition, rgbCss, type SectionConfig } from "./sections";
+import { DEFAULT_FOCUS, DEFAULT_SPACING, layoutSections, pathPosition, ribbonBands, type SectionConfig } from "./sections";
 
 const panel = (id: string) => ({ id, title: id, text: "t", link: { label: "l", href: "#" }, media: "poster" as const });
 const sections: SectionConfig[] = [
-  { id: "a", title: "A", color: "#3b82f6", panels: [panel("a1"), panel("a2"), panel("a3")] },
-  { id: "b", title: "B", color: "#a855f7", panels: [panel("b1"), panel("b2"), panel("b3")] },
-  { id: "c", title: "C", color: "#f97316", panels: [panel("c1"), panel("c2")] },
+  { id: "a", title: "A", color: "#ff5b2e", panels: [panel("a1"), panel("a2"), panel("a3")] },
+  { id: "b", title: "B", color: "#1fb58f", panels: [panel("b1"), panel("b2"), panel("b3")] },
+  { id: "c", title: "C", color: "#f2c230", panels: [panel("c1"), panel("c2")] },
 ];
 
 describe("layoutSections", () => {
@@ -63,33 +63,43 @@ describe("billboardWeight", () => {
   });
 });
 
-describe("section color blend", () => {
+describe("ribbonBands (flat belt bands with hard seams)", () => {
   const layout = layoutSections(sections);
-  const colorAt = createSectionColors(layout, 1.5);
-  const [a, b, c] = sections.map((x) => parseColor(x.color)) as [ReturnType<typeof parseColor>, ReturnType<typeof parseColor>, ReturnType<typeof parseColor>];
-  const seamAB = (layout.ranges[0]!.end + layout.ranges[1]!.start) / 2;
+  const seamSlot = (i: number) => (layout.ranges[i]!.end + layout.ranges[i + 1]!.start) / 2;
+  const seamS = (i: number, progress: number) => pathPosition(layout, seamSlot(i), progress);
 
-  it("keeps a pure section color well away from the seams", () => {
-    expect(colorAt(layout.ranges[0]!.start)).toEqual(a);
-    expect(colorAt(-5)).toEqual(a);
-    expect(colorAt(layout.maxSlot + 5)).toEqual(c);
-    expect(colorAt((layout.ranges[1]!.start + layout.ranges[1]!.end) / 2)).toEqual(b);
-  });
-
-  it("is exactly 50/50 at the seam and continuous across it", () => {
-    const mid = mixRgb(a, b, 0.5);
-    const left = colorAt(seamAB - 1e-6);
-    const right = colorAt(seamAB + 1e-6);
-    for (let k = 0; k < 3; k++) {
-      expect(left[k]).toBeCloseTo(mid[k]!, 2);
-      expect(right[k]).toBeCloseTo(mid[k]!, 2);
+  it("tiles the belt from 0 to 1 with no gap and no overlap", () => {
+    for (const p of [0, 0.2, 0.5, 0.8, 1]) {
+      const bands = ribbonBands(layout, p);
+      expect(bands[0]!.s0).toBe(0);
+      expect(bands[bands.length - 1]!.s1).toBe(1);
+      for (let i = 1; i < bands.length; i++) expect(bands[i]!.s0).toBe(bands[i - 1]!.s1);
+      for (const b of bands) expect(b.s1).toBeGreaterThan(b.s0);
     }
   });
 
-  it("createTint follows the content: the focused slot has that section's color", () => {
-    const tint = createTint(layout);
-    expect(tint(DEFAULT_FOCUS, 0)).toBe(rgbCss(a));
-    expect(tint(DEFAULT_FOCUS, 1)).toBe(rgbCss(c));
+  it("puts the seam at the path position of the slot between two sections", () => {
+    const p = 0.5;
+    const bands = ribbonBands(layout, p);
+    // nearest band is the last section; the seams sit at the slots between neighbouring sections
+    expect(bands.map((b) => b.color)).toEqual(["#f2c230", "#1fb58f", "#ff5b2e"]);
+    expect(bands[0]!.s1).toBeCloseTo(seamS(1, p), 10);
+    expect(bands[1]!.s1).toBeCloseTo(seamS(0, p), 10);
+  });
+
+  it("uses only the pure section colors: a seam is a hard step, never a blend", () => {
+    const allowed = new Set(sections.map((x) => x.color));
+    for (let p = 0; p <= 1.0001; p += 0.1) {
+      for (const b of ribbonBands(layout, p)) expect(allowed.has(b.color)).toBe(true);
+    }
+  });
+
+  it("moves the seams with progress, and drops a band that has left the belt", () => {
+    expect(seamS(0, 0.7)).toBeGreaterThan(seamS(0, 0.3));
+    // at progress 0 the last section's seam lies behind the near end, so only the sections still on the belt remain
+    const start = ribbonBands(layout, 0);
+    expect(start.length).toBeLessThan(3);
+    expect(start[start.length - 1]!.s1).toBe(1);
   });
 });
 

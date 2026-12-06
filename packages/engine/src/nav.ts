@@ -6,12 +6,30 @@ const NS = "http://www.w3.org/2000/svg";
 /** Rail geometry in CSS px. Fixed, so the dot position is computed and never measured. */
 export const NAV_ITEM_H = 44;
 export const NAV_RAIL_X = 16;
-export const NAV_DOT_X = NAV_RAIL_X + 12;
+/** Item width on desktop: the label is left-aligned and the pip and the active dot share one column at the right end. */
+export const NAV_ITEM_W = 168;
+/** Item width on narrow screens, where the labels are visually hidden and only the dot column is left. */
+export const NAV_ITEM_W_NARROW = 28;
+/** Distance of the dot column's center from the item's right edge. */
+export const NAV_DOT_INSET = 14;
 const DOT_SIZE = 12;
+const PIP_SIZE = 6;
+/** Room kept on the left of the label, and on the right for the dot column (inset + half the dot + a gap). */
+const PAD_LEFT = 12;
+const PAD_RIGHT = NAV_DOT_INSET + DOT_SIZE / 2 + 8;
+
+/** X of the dot column's center, from the rail geometry alone. */
+export function navDotX(narrow: boolean): number {
+  return NAV_RAIL_X + (narrow ? NAV_ITEM_W_NARROW : NAV_ITEM_W) - NAV_DOT_INSET;
+}
+/** The desktop dot column. */
+export const NAV_DOT_X = navDotX(false);
 
 export interface NavOptions {
   /** Accessible name of the <nav>. Default "Sections". */
   label?: string;
+  /** Media query for the narrow layout: items shrink to the dot column, so the labels must be hidden visually. Default "(max-width: 600px)". */
+  narrowQuery?: string;
 }
 
 export interface NavLayer extends BeltLayer {
@@ -96,10 +114,11 @@ export function createNav(layout: BeltLayout, opts: NavOptions = {}): NavLayer {
     b.type = "button";
     b.className = "belt-nav-item";
     b.dataset.section = s.id;
-    b.style.cssText = `position:relative;display:flex;align-items:center;box-sizing:border-box;height:${NAV_ITEM_H}px;margin:0;padding:0 14px 0 28px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;pointer-events:auto`;
+    // Width and padding are set by applyNarrow below (desktop or narrow); the rest is fixed.
+    b.style.cssText = `position:relative;display:flex;align-items:center;justify-content:flex-start;box-sizing:border-box;height:${NAV_ITEM_H}px;margin:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;pointer-events:auto`;
     const pip = document.createElement("span");
     pip.setAttribute("aria-hidden", "true");
-    pip.style.cssText = "position:absolute;left:9px;top:50%;width:6px;height:6px;margin-top:-3px;box-sizing:border-box;border-radius:50%;border:1px solid currentColor;opacity:0.6";
+    pip.style.cssText = `position:absolute;right:${NAV_DOT_INSET - PIP_SIZE / 2}px;top:50%;width:${PIP_SIZE}px;height:${PIP_SIZE}px;margin-top:${-PIP_SIZE / 2}px;box-sizing:border-box;border-radius:50%;border:1px solid currentColor;opacity:0.6`;
     const label = document.createElement("span");
     label.className = "belt-nav-label";
     label.textContent = s.title;
@@ -117,6 +136,18 @@ export function createNav(layout: BeltLayout, opts: NavOptions = {}): NavLayer {
   wrap.append(svg, nav, dot);
 
   const reduceQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  // Desktop: fixed-width items with the label on the left. Narrow: items are just the dot column. Both are
+  // set here from the query's change event, so nothing is measured and nothing is read from layout.
+  const narrowQuery = typeof matchMedia === "function" ? matchMedia(opts.narrowQuery ?? "(max-width: 600px)") : null;
+  const applyNarrow = () => {
+    const narrow = !!narrowQuery?.matches;
+    for (const b of buttons) {
+      b.style.width = `${narrow ? NAV_ITEM_W_NARROW : NAV_ITEM_W}px`;
+      b.style.padding = narrow ? "0" : `0 ${PAD_RIGHT}px 0 ${PAD_LEFT}px`;
+    }
+  };
+  applyNarrow();
+  narrowQuery?.addEventListener?.("change", applyNarrow);
 
   const dotY: Spring = { x: 0, v: 0 };
   const endX: Spring = { x: 0, v: 0 };
@@ -168,7 +199,8 @@ export function createNav(layout: BeltLayout, opts: NavOptions = {}): NavLayer {
       } else {
         stepSpring(dotY, ty, dt);
       }
-      const dt3 = `translate(${NAV_DOT_X}px,${dotY.x.toFixed(1)}px)`;
+      const dotX = navDotX(!!narrowQuery?.matches);
+      const dt3 = `translate(${dotX}px,${dotY.x.toFixed(1)}px)`;
       if (dt3 !== lastDot) {
         lastDot = dt3;
         dot.style.transform = dt3;
@@ -191,7 +223,8 @@ export function createNav(layout: BeltLayout, opts: NavOptions = {}): NavLayer {
         stepSpring(endY, a.y, dt);
       }
       showCurve(true);
-      const d = connectorPath(NAV_DOT_X + DOT_SIZE / 2, dotY.x, endX.x, endY.x);
+      // The curve leaves from the right edge of the dot, so it never crosses the label on its left.
+      const d = connectorPath(dotX + DOT_SIZE / 2, dotY.x, endX.x, endY.x);
       if (d !== lastD) {
         lastD = d;
         path.setAttribute("d", d);
@@ -201,6 +234,9 @@ export function createNav(layout: BeltLayout, opts: NavOptions = {}): NavLayer {
           tip.setAttribute("transform", t);
         }
       }
+    },
+    destroy() {
+      narrowQuery?.removeEventListener?.("change", applyNarrow);
     },
     attach(belt, root) {
       const ids = new Set(layout.entries.map((e) => e.id));

@@ -112,3 +112,46 @@ test("focusing a panel link brings that panel to the focus point", async ({ page
   await expect(hud(page)).toContainText("active design-3 ·");
   expect(errors).toEqual([]);
 });
+
+test("desktop: the dot and the pips sit to the right of the labels, and the connector starts right of the label too", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await expect(page.locator(".belt-nav-dot")).toBeVisible();
+  await page.waitForTimeout(600); // the dot is a spring
+  const geo = await page.evaluate(() => {
+    const labelRight = (id: string) => document.querySelector(`.belt-nav-item[data-section="${id}"] .belt-nav-label`)!.getBoundingClientRect().right;
+    const dot = document.querySelector(".belt-nav-dot")!.getBoundingClientRect();
+    const items = Array.from(document.querySelectorAll(".belt-nav-item")).map((e) => e.getBoundingClientRect());
+    const path = document.querySelector(".belt-nav-connector path")?.getAttribute("d") ?? "";
+    return {
+      dotLeft: dot.left,
+      dotRight: dot.right,
+      labelRight: labelRight("design"),
+      widths: items.map((r) => Math.round(r.width)),
+      itemRight: items[0]!.right,
+      connectorStartX: parseFloat(path.replace(/^M\s*/, "")),
+    };
+  });
+  expect(geo.dotLeft).toBeGreaterThan(geo.labelRight);
+  expect(geo.dotRight).toBeLessThanOrEqual(geo.itemRight);
+  expect(geo.widths).toEqual([168, 168, 168]);
+  expect(geo.connectorStartX).toBeGreaterThan(geo.labelRight);
+  expect(errors).toEqual([]);
+});
+
+test("narrow: the dot stays inside the 28 px hit area of its item", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 500, height: 800 });
+  await page.goto("/");
+  await expect(page.locator(".belt-nav-dot")).toBeVisible();
+  await page.waitForTimeout(600);
+  const geo = await page.evaluate(() => {
+    const it = document.querySelector('.belt-nav-item[data-section="design"]')!.getBoundingClientRect();
+    const dot = document.querySelector(".belt-nav-dot")!.getBoundingClientRect();
+    return { itemLeft: it.left, itemRight: it.right, width: Math.round(it.width), dotLeft: dot.left, dotRight: dot.right };
+  });
+  expect(geo.width).toBe(28);
+  expect(geo.dotLeft).toBeGreaterThanOrEqual(geo.itemLeft - 0.5);
+  expect(geo.dotRight).toBeLessThanOrEqual(geo.itemRight + 0.5);
+  expect(errors).toEqual([]);
+});
