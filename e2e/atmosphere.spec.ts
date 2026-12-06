@@ -10,8 +10,8 @@ type BeltWin = {
   };
 };
 
-/** Layer update time per frame (ms) that the guard allows. A regression guard, not a benchmark. */
-const MAX_AVG_LAYER_MS = 16;
+/** Layer update time per frame (ms) that the guard allows on high. A regression guard, not a benchmark. */
+const MAX_AVG_LAYER_MS = 4;
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -108,6 +108,34 @@ test("the grid redraws when the pointer moves (high)", async ({ page }) => {
   const before = await dataUrl(page, ".belt-grid canvas");
   await page.mouse.move(640, 360, { steps: 12 });
   await expect.poll(() => dataUrl(page, ".belt-grid canvas")).not.toBe(before);
+});
+
+/** Sum of canvas alpha in a box (CSS px) around a point: how much grid ink sits there. */
+const inkNear = (page: Page, x: number, y: number, half: number) =>
+  page.evaluate(
+    ([cx, cy, h]) => {
+      const c = document.querySelector(".belt-grid canvas") as HTMLCanvasElement;
+      const g = c.getContext("2d")!;
+      const k = c.width / c.clientWidth;
+      const d = g.getImageData(Math.round((cx! - h!) * k), Math.round((cy! - h!) * k), Math.round(2 * h! * k), Math.round(2 * h! * k)).data;
+      let sum = 0;
+      for (let i = 3; i < d.length; i += 4) sum += d[i]!;
+      return sum;
+    },
+    [x, y, half] as const,
+  );
+
+test("the gravity well draws more and brighter grid ink around the pointer", async ({ page }) => {
+  await page.goto("/");
+  await expect.poll(() => inkPixels(page, ".belt-grid canvas")).toBeGreaterThan(500);
+  // a spot on the floor to the left of the belt, below the horizon
+  const x = 200;
+  const y = 560;
+  const before = await inkNear(page, x, y, 90);
+  await page.mouse.move(x, y, { steps: 8 });
+  await page.waitForTimeout(900); // the pointer and the engagement are lerped
+  const after = await inkNear(page, x, y, 90);
+  expect(after).toBeGreaterThan(before * 1.5);
 });
 
 test("decor illustrations crossfade with the active section", async ({ page }) => {

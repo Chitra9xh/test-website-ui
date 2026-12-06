@@ -1,28 +1,109 @@
 import type { BeltContext, BeltLayer } from "./index";
+import { project, type ProjectionConfig } from "./projection";
 import type { Tier } from "./tier";
 
 export interface GridOptions {
-  /** Vertices across / down on the high tier. Default 30 x 20. */
+  /** Lines that run into the distance on the high tier (made odd, so one sits at x = 0). Default 29. */
   cols?: number;
+  /** Lines across the floor on the high tier. Default 26. */
   rows?: number;
-  /** Largest pull toward the pointer in px. Default 34. */
+  /** Largest pull toward the pointer in px. Default 56. */
   strength?: number;
-  /** Pull radius in px (the sigma of the falloff). Default 0.2 * min(W, H). */
+  /** Pull radius in px (the sigma of the falloff). Default 0.24 * min(W, H). */
   sigma?: number;
-  /** Vertical parallax travel in px over the whole scroll. Default 60. */
-  parallax?: number;
-  /** Line color. */
+  /** How far the floor slides toward the camera over the whole scroll, in world units. Default 1800. */
+  scroll?: number;
+  /** Line color (any CSS color; alpha comes from the per-segment buckets). Default white. */
   color?: string;
   /** Cap on the canvas pixel ratio. Default 1.5. */
   dprCap?: number;
 }
 
-const MID_COLS = 16;
-const MID_ROWS = 10;
+/** The floor is a plane below the belt (the belt lies at y = 0), drawn with the same projection as the belt. */
+const FLOOR_Y = -90;
+/** Nearest floor row in world z; the camera sits at z = 700. */
+const Z_NEAR = 520;
+const STEP = 150;
+const MID_COLS = 15;
+const MID_ROWS = 13;
+const MID_STEP = 300;
+/** Per-segment alpha is quantised into NA levels and the width into NW levels, so a frame is at most NA * NW strokes. */
+const NA = 8;
+const NW = 3;
+const A_MINOR = 0.1;
+const A_MAJOR = 0.24;
+const A_BOOST = 0.4;
+const A_MAX = 0.64;
+/** Line widths in device pixels, so the hairlines stay one device pixel at any pixel ratio. */
+const WIDTHS = [1, 1.7, 2.6];
 /** Time constants in ms. */
 const POINTER_TAU = 110;
 const ENGAGE_TAU = 260;
 const IDLE_ENGAGE = 0.55;
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * Row `k` (0 = nearest) of the floor when it has slid `offset` world units toward the camera.
+ * A line keeps its id `m` while it moves, so every 5th line stays the bright one. `fade` is 0 at the
+ * near edge (a line is born invisible) and eases to 0 again toward the far end.
+ */
+export function floorRow(k: number, offset: number, step: number, nr: number): { z: number; major: boolean; fade: number } {
+  const m = Math.ceil((offset - Z_NEAR) / step) + k;
+  const z = offset - m * step;
+  const u = (Z_NEAR - z) / (nr * step);
+  return { z, major: (((m % 5) + 5) % 5) === 0, fade: smooth(0, (1.5 * step) / (nr * step), u) * (1 - smooth(0.55, 1, u)) };
+}
+
+interface Topo {
+  nc: number;
+  nr: number;
+  nseg: number;
+  segA: Int32Array;
+  segB: Int32Array;
+  /** Row of the segment (its start row for a column segment). */
+  segRow: Int16Array;
+  /** Column of a column segment, -1 for a row segment. */
+  segCol: Int16Array;
+  bucket: Uint8Array;
+  order: Int32Array;
+}
+
+function buildTopo(nc: number, nr: number): Topo {
+  const nseg = nr * (nc - 1) + nc * (nr - 1);
+  const t: Topo = {
+    nc,
+    nr,
+    nseg,
+    segA: new Int32Array(nseg),
+    segB: new Int32Array(nseg),
+    segRow: new Int16Array(nseg),
+    segCol: new Int16Array(nseg),
+    bucket: new Uint8Array(nseg),
+    order: new Int32Array(nseg),
+  };
+  let s = 0;
+  for (let k = 0; k < nr; k++) {
+    for (let i = 0; i < nc - 1; i++, s++) {
+      t.segA[s] = k * nc + i;
+      t.segB[s] = k * nc + i + 1;
+      t.segRow[s] = k;
+      t.segCol[s] = -1;
+    }
+  }
+  for (let i = 0; i < nc; i++) {
+    for (let k = 0; k < nr - 1; k++, s++) {
+      t.segA[s] = k * nc + i;
+      t.segB[s] = (k + 1) * nc + i;
+      t.segRow[s] = k;
+      t.segCol[s] = i;
+    }
+  }
+  return t;
+}
 
 /**
  * Pull of a vertex toward the pointer, in px: strength * exp(-r^2 / sigma^2), never more than 90% of
@@ -42,10 +123,15 @@ export function driftPoint(timeMs: number, W: number, H: number, out: number[]):
 const lerpK = (dt: number, tau: number) => 1 - Math.exp(-Math.max(dt, 0) / tau);
 
 /**
- * Background grid that bends toward the pointer, like gravity. A BeltLayer with `behind: true`.
+ * Background floor grid that bends toward the pointer, like gravity. A BeltLayer with `behind: true`.
  *
- * - high: ~30 x 20 mesh on a 2D canvas, pulled toward a lerped pointer, with a slow parallax from progress.
- * - mid: a coarser mesh drawn once per resize, no pointer, no parallax.
+ * The grid is a plane below the belt drawn with the shared projection, so its lines recede toward the
+ * belt's vanishing point. Hairlines are one device pixel wide and every 5th line is brighter. Alpha and
+ * width are set per segment in a few buckets (edge fade, depth fade, nearness to the pointer), never
+ * with gradients, glow or blur.
+ *
+ * - high: ~29 x 26 floor on a 2D canvas, pulled toward a lerped pointer, sliding slowly with progress.
+ * - mid: a coarser floor drawn once per resize, no pointer, no sliding.
  * - low: no canvas; a thin ring outline that follows the pointer, moved with transform only.
  * - static: nothing.
  *
@@ -53,11 +139,11 @@ const lerpK = (dt: number, tau: number) => 1 - Math.exp(-Math.max(dt, 0) / tau);
  * ((hover: hover) false) use the touch point while touching and a slow idle drift otherwise.
  */
 export function createGrid(opts: GridOptions = {}): BeltLayer {
-  const colsHigh = opts.cols ?? 30;
-  const rowsHigh = opts.rows ?? 20;
-  const strengthBase = opts.strength ?? 34;
-  const parallax = opts.parallax ?? 60;
-  const color = opts.color ?? "rgba(255,255,255,0.14)";
+  const topoHigh = buildTopo((opts.cols ?? 29) | 1, opts.rows ?? 26);
+  const topoMid = buildTopo(MID_COLS, MID_ROWS);
+  const strengthBase = opts.strength ?? 56;
+  const scroll = opts.scroll ?? 1800;
+  const color = opts.color ?? "#ffffff";
   const dprCap = opts.dprCap ?? 1.5;
 
   const root = document.createElement("div");
@@ -81,7 +167,15 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
   let oy = 0;
   let dirty = true;
   let lastProgress = -1;
+  let proj: ProjectionConfig | null = null;
+  // Scratch buffers, grown once to the biggest mesh and reused every frame.
   let pos = new Float32Array(0);
+  let ok = new Uint8Array(0);
+  let rowFade = new Float32Array(0);
+  let rowMajor = new Uint8Array(0);
+  const counts = new Int32Array(NA * NW);
+  const starts = new Int32Array(NA * NW);
+  const wp: [number, number, number] = [0, FLOOR_Y, 0];
 
   // Pointer state (stage coordinates). Listeners only store numbers; no layout reads in handlers.
   let tx = 0;
@@ -224,48 +318,123 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
     return moved;
   };
 
-  const draw = (cols: number, rows: number, margin: number, offset: number, pull: boolean) => {
-    if (!g) return;
-    const n = cols * rows * 2;
-    if (pos.length !== n) pos = new Float32Array(n);
-    const sigma = opts.sigma ?? 0.2 * Math.min(W, H);
+  /** Draw the floor: project every vertex, pull it toward the pointer, then stroke the segments bucket by bucket. */
+  const draw = (t: Topo, step: number, offset: number, withPull: boolean) => {
+    if (!g || !proj) return;
+    const { nc, nr, nseg, segA, segB, segRow, segCol, bucket, order } = t;
+    if (pos.length < nc * nr * 2) {
+      pos = new Float32Array(nc * nr * 2);
+      ok = new Uint8Array(nc * nr);
+      rowFade = new Float32Array(nr);
+      rowMajor = new Uint8Array(nr);
+    }
+    const half = (nc - 1) / 2;
+    const sigma = opts.sigma ?? 0.24 * Math.min(W, H);
+    const s2 = sigma * sigma;
     const strength = strengthBase * engage;
-    const spanX = W + margin * 2;
-    const spanY = H + margin * 2;
-    let k = 0;
-    for (let j = 0; j < rows; j++) {
-      const y = -margin + (spanY * j) / (rows - 1) - offset;
-      for (let i = 0; i < cols; i++) {
-        let x = -margin + (spanX * i) / (cols - 1);
-        let yy = y;
-        if (pull && strength > 0.01) {
+    const pull = withPull && strength > 0.01;
+
+    for (let k = 0; k < nr; k++) {
+      const row = floorRow(k, offset, step, nr);
+      rowFade[k] = row.fade;
+      rowMajor[k] = row.major ? 1 : 0;
+      wp[2] = row.z;
+      for (let i = 0; i < nc; i++) {
+        const v = k * nc + i;
+        wp[0] = (i - half) * step;
+        const p = project(wp, proj);
+        if (!p) {
+          ok[v] = 0;
+          continue;
+        }
+        ok[v] = 1;
+        let x = p.x;
+        // Snap to the middle of a device pixel row so the horizontal lines are one crisp pixel.
+        let y = (Math.floor(p.y * dpr) + 0.5) / dpr;
+        if (pull) {
           const dx = px - x;
-          const dy = py - yy;
+          const dy = py - y;
           const r = Math.sqrt(dx * dx + dy * dy);
           const a = gridPull(r, strength, sigma);
           if (a > 0) {
             x += (dx / r) * a;
-            yy += (dy / r) * a;
+            y += (dy / r) * a;
           }
         }
-        pos[k++] = x;
-        pos[k++] = yy;
+        pos[v * 2] = x;
+        pos[v * 2 + 1] = y;
       }
     }
+
+    // Edge fade: segments fade out over the outer band of the stage, per segment alpha, not a gradient.
+    const band = 0.12 * Math.min(W, H);
+    counts.fill(0);
+    for (let s = 0; s < nseg; s++) {
+      const a = segA[s]!;
+      const b = segB[s]!;
+      if (!ok[a] || !ok[b]) {
+        bucket[s] = 255;
+        continue;
+      }
+      const k = segRow[s]!;
+      const col = segCol[s]!;
+      const ax = pos[a * 2]!;
+      const ay = pos[a * 2 + 1]!;
+      const bx = pos[b * 2]!;
+      const by = pos[b * 2 + 1]!;
+      const mx = (ax + bx) / 2;
+      const my = (ay + by) / 2;
+      let fade = col < 0 ? rowFade[k]! : (rowFade[k]! + rowFade[k + 1]!) / 2;
+      fade *= smooth(0, band, Math.min(mx, W - mx, my, H - my));
+      if (fade < 0.02) {
+        bucket[s] = 255;
+        continue;
+      }
+      const major = col < 0 ? rowMajor[k] === 1 : (((col - half) % 5) + 5) % 5 === 0;
+      let boost = 0;
+      if (pull) {
+        const dx = mx - px;
+        const dy = my - py;
+        boost = engage * Math.exp(-(dx * dx + dy * dy) / s2);
+      }
+      const alpha = fade * ((major ? A_MAJOR : A_MINOR) + A_BOOST * boost);
+      const al = Math.min(NA - 1, Math.max(0, Math.round((alpha / A_MAX) * NA) - 1));
+      const wl = boost < 0.12 ? 0 : boost < 0.5 ? 1 : 2;
+      const bk = wl * NA + al;
+      bucket[s] = bk;
+      counts[bk]!++;
+    }
+
+    // Counting sort by bucket, then one stroke per non-empty bucket.
+    let acc = 0;
+    for (let b = 0; b < NA * NW; b++) {
+      starts[b] = acc;
+      acc += counts[b]!;
+    }
+    for (let s = 0; s < nseg; s++) {
+      const bk = bucket[s]!;
+      if (bk !== 255) order[starts[bk]!++] = s;
+    }
     g.clearRect(0, 0, W, H);
-    g.beginPath();
-    for (let j = 0; j < rows; j++) {
-      const row = j * cols * 2;
-      g.moveTo(pos[row]!, pos[row + 1]!);
-      for (let i = 1; i < cols; i++) g.lineTo(pos[row + i * 2]!, pos[row + i * 2 + 1]!);
-    }
-    for (let i = 0; i < cols; i++) {
-      g.moveTo(pos[i * 2]!, pos[i * 2 + 1]!);
-      for (let j = 1; j < rows; j++) g.lineTo(pos[(j * cols + i) * 2]!, pos[(j * cols + i) * 2 + 1]!);
-    }
     g.strokeStyle = color;
-    g.lineWidth = 1;
-    g.stroke();
+    let at = 0;
+    for (let b = 0; b < NA * NW; b++) {
+      const n = counts[b]!;
+      if (n === 0) continue;
+      g.globalAlpha = (((b % NA) + 1) / NA) * A_MAX;
+      g.lineWidth = WIDTHS[Math.floor(b / NA)]! / dpr;
+      g.beginPath();
+      for (let j = at; j < at + n; j++) {
+        const s = order[j]!;
+        const a = segA[s]!;
+        const c = segB[s]!;
+        g.moveTo(pos[a * 2]!, pos[a * 2 + 1]!);
+        g.lineTo(pos[c * 2]!, pos[c * 2 + 1]!);
+      }
+      g.stroke();
+      at += n;
+    }
+    g.globalAlpha = 1;
   };
 
   let ringT = "";
@@ -285,6 +454,7 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
       const t = ctx.frame.tier;
       if (t !== tier) applyTier(t);
       if (t === "static") return;
+      proj = ctx.proj;
       if (ctx.W !== W || ctx.H !== H || Math.min(window.devicePixelRatio || 1, dprCap) !== dpr) {
         if (ctx.W === 0 || ctx.H === 0) return;
         resize(ctx.W, ctx.H);
@@ -293,7 +463,7 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
       if (t === "mid" && canvas) {
         if (dirty) {
           dirty = false;
-          draw(MID_COLS, MID_ROWS, 0, 0, false);
+          draw(topoMid, MID_STEP, 0, false);
         }
         return;
       }
@@ -313,7 +483,7 @@ export function createGrid(opts: GridOptions = {}): BeltLayer {
       if (!moved && !progressMoved && !dirty) return;
       dirty = false;
       lastProgress = ctx.progress;
-      draw(colsHigh, rowsHigh, parallax, ctx.progress * parallax, true);
+      draw(topoHigh, STEP, ctx.progress * scroll, true);
     },
     destroy() {
       window.removeEventListener("pointermove", onPointer);
